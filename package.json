@@ -1,0 +1,13 @@
+{
+  "name": "zhixu",
+  "private": true,
+  "packageManager": "pnpm@10.17.1",
+  "engines": { "node": "^24.0.0" },
+  "scripts": {
+    "dev:server": "pnpm --filter @night/server dev",
+    "dev:mobile": "pnpm --filter @night/mobile start",
+    "check": "pnpm -r check",
+    "test": "pnpm --filter @night/server test",
+    "demo:v1": "pnpm --filter @night/server demo:v1"
+  }
+}

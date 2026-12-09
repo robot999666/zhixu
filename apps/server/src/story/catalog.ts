@@ -1,0 +1,23 @@
+import type { ScriptSummary } from '@night/shared';
+import { v3Scenario } from './v3-content.js';
+
+export const scriptCatalog: ScriptSummary[] = [{
+  id: v3Scenario.id,
+  version: v3Scenario.version,
+  title: v3Scenario.title,
+  defaultSubtitle: '随机两字',
+  description: v3Scenario.description,
+  minPlayers: v3Scenario.minPlayers,
+  maxPlayers: v3Scenario.maxPlayers,
+  acts: v3Scenario.maxTurns,
+  minutesPerAct: v3Scenario.minutesPerTurn,
+  theme: {
+    key: 'midnight-archive',
+    background: '#0D1511',
+    panel: '#17221A',
+    text: '#F4EEDF',
+    muted: '#B5BDAE',
+    accent: '#D7B475',
+    hero: 'archive',
+  },
+}];

@@ -1,0 +1,592 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
+  View,
+} from 'react-native';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { randomUUID } from 'expo-crypto';
+import {
+  ArrowUp, BookOpen, ChevronDown, ChevronRight, Clock3, Eye, Hand, MessageCircle, NotebookText,
+  Package, Send, Sparkles, Users,
+} from 'lucide-react-native';
+import {
+  actArchiveSchema, actionResponseSchema, snapshotSchema,
+  type ActArchive, type QuickPhraseId, type RoomComment, type RoomSnapshot, type StickerId,
+} from '@night/shared';
+import { privateStorage } from './api';
+import { Banner, Body, Button, colors, IconButton, Meta, SectionTitle, Segment, Sheet, Surface, Title, styles } from './ui';
+import { message, useSession } from './session';
+
+const narrativeDraftKey = 'zhixu.narrativeDraft.v1';
+const scriptColors = {
+  canvas: '#101712', panel: '#19251D', raised: '#223026', border: '#37463B',
+  text: '#F1E9D8', muted: '#B7B5A8', accent: '#D6A46E', green: '#AFC7A2', dim: '#88968A',
+};
+const quickPhrases: readonly { id: QuickPhraseId; label: string }[] = [
+  { id: 'agree', label: '我同意' },
+  { id: 'wait', label: '等一下' },
+  { id: 'hold', label: '先别动' },
+  { id: 'here', label: '我在这边' },
+  { id: 'noticed', label: '我有发现' },
+  { id: 'submit', label: '快提交' },
+  { id: 'ready', label: '我已经好了' },
+  { id: 'thanks', label: '辛苦了' },
+  { id: 'question', label: '这里不对劲' },
+  { id: 'disagree', label: '我不同意' },
+];
+const stickers: readonly { id: StickerId; emoji: string; label: string }[] = [
+  { id: 'received', emoji: '📎', label: '收到' },
+  { id: 'waiting', emoji: '⏳', label: '再等等' },
+  { id: 'clue', emoji: '🔎', label: '发现了' },
+  { id: 'hurry', emoji: '⏰', label: '来不及了' },
+  { id: 'confused', emoji: '〰️', label: '有点不对' },
+  { id: 'agree', emoji: '🕯️', label: '同意' },
+  { id: 'refuse', emoji: '🚫', label: '先不要' },
+  { id: 'tired', emoji: '🫖', label: '喘口气' },
+  { id: 'look', emoji: '👀', label: '看这边' },
+  { id: 'quiet', emoji: '🤫', label: '先别声张' },
+  { id: 'warning', emoji: '⚠️', label: '小心' },
+  { id: 'done', emoji: '✅', label: '好了' },
+];
+
+type Draft = { roomId: string; turn: number; text: string; requestId?: string };
+
+function useCountdown(room: RoomSnapshot, receivedAt: number) {
+  const [now, setNow] = useState(Date.now);
+  const anchor = useRef({ room, receivedAt });
+  if (anchor.current.room !== room) anchor.current = { room, receivedAt };
+  const arrival = anchor.current.receivedAt;
+  const offset = room.serverTime - arrival;
+  useEffect(() => {
+    if (!room.deadline || room.phase !== 'COLLECTING') return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, [room.deadline, room.phase, offset]);
+  return room.phase === 'COLLECTING' && room.deadline
+    ? Math.max(0, Math.ceil((room.deadline - Math.max(now, arrival) - offset) / 1_000))
+    : 0;
+}
+
+function useNarrativeDraft(room: RoomSnapshot) {
+  const [draft, setDraft] = useState<Draft>({ roomId: room.id, turn: room.turn, text: '' });
+  const latest = useRef(draft);
+  latest.current = draft;
+  useEffect(() => {
+    let active = true;
+    void privateStorage.get(narrativeDraftKey).then((value) => {
+      if (!active || !value) return;
+      try {
+        const saved = JSON.parse(value) as Draft;
+        if (saved.roomId === room.id && saved.turn === room.turn && typeof saved.text === 'string') {
+          setDraft(saved);
+        }
+      } catch { /* Ignore an interrupted local write. */ }
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [room.id, room.turn]);
+  useEffect(() => {
+    const timer = setTimeout(() => void privateStorage.set(narrativeDraftKey, JSON.stringify(draft)).catch(() => undefined), 250);
+    return () => clearTimeout(timer);
+  }, [draft]);
+  const update = (text: string, requestId = draft.requestId) => setDraft({
+    roomId: room.id, turn: room.turn, text, ...(requestId ? { requestId } : {}),
+  });
+  return {
+    draft, update,
+    clear: () => setDraft({ roomId: room.id, turn: room.turn, text: '' }),
+  };
+}
+
+function actionNeedsConfirmation(text: string) {
+  return /(销毁|烧掉|撕碎|破封|强行开柜|合闸|恢复供电|脱敏|报警|贴公示|公开.{0,8}(?:姓名|电话|身份))/u.test(text);
+}
+
+function commentSummary(comment: RoomComment) {
+  if (comment.kind === 'sticker') {
+    const sticker = stickers.find(({ id }) => id === comment.stickerId);
+    return `${sticker?.emoji ?? '💬'} ${sticker?.label ?? comment.text}`;
+  }
+  if (comment.kind === 'nudge') return comment.text;
+  return comment.text;
+}
+
+function CommentLine({ comment, mine }: { comment: RoomComment; mine: boolean }) {
+  return <View style={[n.commentLine, mine && n.commentMine]}>
+    <View style={n.commentHead}>
+      <Text style={n.commentName}>{comment.userName}{mine ? ' · 我' : ''}</Text>
+      <Meta>{new Date(comment.createdAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</Meta>
+    </View>
+    <Text style={[n.commentText, comment.kind === 'nudge' && n.commentNudge]}>{commentSummary(comment)}</Text>
+  </View>;
+}
+
+function StoryTurn({ event, latest }: { event: RoomSnapshot['history'][number]; latest: boolean }) {
+  const privateText = event.ownResult?.text ?? event.ownFeedback?.text;
+  return <View style={[n.storyTurn, latest && n.storyTurnLatest]}>
+    <Meta color={colors.gold}>{event.scene}</Meta>
+    {event.text.split(/\n{2,}/u).map((paragraph, index) =>
+      <Text key={index} selectable style={n.storyText}>{paragraph}</Text>)}
+    {!!privateText && <View style={n.privateNote}>
+      <View style={n.privateHead}><Eye size={14} color={colors.gold} /><Text style={n.privateLabel}>只有你知道</Text></View>
+      <Text selectable style={n.privateText}>{privateText}</Text>
+    </View>}
+    {event.ownClues.map((clue) => <View key={clue.id} style={n.clueNote}>
+      <Text style={n.clueTitle}>{clue.title}</Text>
+      <Text style={n.privateText}>{clue.text}</Text>
+    </View>)}
+  </View>;
+}
+
+export function NarrativeRoom({
+  room, receivedAt, error, retry, onRecap,
+}: {
+  room: RoomSnapshot; receivedAt: number; error: string; retry: () => void; onRecap: () => void;
+}) {
+  const auth = useSession();
+  const client = useQueryClient();
+  const seconds = useCountdown(room, receivedAt);
+  const { draft, update, clear } = useNarrativeDraft(room);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [recordsOpen, setRecordsOpen] = useState(false);
+  const [recordTab, setRecordTab] = useState<'now' | 'acts' | 'people' | 'clues'>('now');
+  const [selectedAct, setSelectedAct] = useState<number | null>(null);
+  const [selectedPerson, setSelectedPerson] = useState<string | null>(null);
+  const [lastSeenComment, setLastSeenComment] = useState(0);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [accepted, setAccepted] = useState<{ turn: number; text: string } | null>(null);
+  const locked = useRef(false);
+  const feed = useRef<ScrollView>(null);
+  const submitted = room.myAction ?? (accepted?.turn === room.turn ? accepted.text : null);
+  const resolving = room.phase === 'RESOLVING';
+  const ended = room.phase === 'ENDED';
+  const canWrite = !submitted && !resolving && !ended && seconds > 0;
+  const comments = room.comments ?? [];
+  const nudgedThisTurn = new Set(comments.filter((comment) =>
+    comment.turn === room.turn && comment.kind === 'nudge' && comment.userId === room.viewerId)
+    .flatMap((comment) => comment.targetId ? [comment.targetId] : []));
+  const latestComment = comments.at(-1);
+  const unread = comments.filter((comment) => comment.id > lastSeenComment && comment.userId !== room.viewerId).length;
+  const collected = room.players.filter(({ submitted }) => submitted).length;
+  const awaiting = room.players.filter(({ submitted }) => !submitted);
+  const latest = room.history.at(-1);
+  const earlier = room.history.slice(0, -1);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const narrative = room.v3;
+  const archivedAct = useQuery({
+    queryKey: ['act', auth.session?.userId, room.id, selectedAct],
+    queryFn: ({ signal }) => auth.request(`/rooms/${room.id}/acts/${selectedAct}`, actArchiveSchema, undefined, signal),
+    enabled: !!selectedAct,
+  });
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidShow', () => {
+      feed.current?.scrollToEnd({ animated: true });
+    });
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (commentsOpen && comments.length) setLastSeenComment(comments.at(-1)!.id);
+  }, [comments.length, commentsOpen]);
+
+  function refresh() {
+    void client.invalidateQueries({ queryKey: ['room', room.viewerId, room.id] });
+  }
+
+  const sendAction = useMutation({
+    mutationFn: async ({ text, confirmed }: { text: string; confirmed?: boolean }) => {
+      const requestId = draft.requestId ?? randomUUID();
+      update(text, requestId);
+      await auth.request('/rooms/' + room.id + '/action', actionResponseSchema, {
+        turn: room.turn, requestId, text, confirmed,
+      });
+      return { requestId, text };
+    },
+    onSuccess: (_, variables) => {
+      setAccepted({ turn: room.turn, text: variables.text });
+      Keyboard.dismiss();
+      refresh();
+    },
+  });
+
+  const sendComment = useMutation({
+    mutationFn: (body:
+      | { kind: 'text'; text: string; requestId: string }
+      | { kind: 'quick'; quickId: QuickPhraseId; requestId: string }
+      | { kind: 'sticker'; stickerId: StickerId; requestId: string }
+      | { kind: 'nudge'; targetId: string; requestId: string }) =>
+      auth.request('/rooms/' + room.id + '/comments', snapshotSchema, body),
+    onSuccess: (next) => {
+      client.setQueryData(['room', room.viewerId, room.id], next);
+      setCommentDraft('');
+      setLastSeenComment(next.comments?.at(-1)?.id ?? lastSeenComment);
+    },
+  });
+
+  function submitAction() {
+    const text = draft.text.trim();
+    if (!text || !canWrite || locked.current || sendAction.isPending) return;
+    const send = (confirmed?: boolean) => {
+      locked.current = true;
+      void sendAction.mutateAsync({ text, confirmed }).then(() => clear()).catch(() => undefined)
+        .finally(() => { locked.current = false; });
+    };
+    if (!actionNeedsConfirmation(text)) {
+      send();
+      return;
+    }
+    Alert.alert('这件事会留下代价', '有些材料、记录或身份一旦处理，就不能简单恢复。确定要这样做吗？', [
+      { text: '再想想', style: 'cancel' },
+      { text: '确定执行', style: 'destructive', onPress: () => send(true) },
+    ]);
+  }
+
+  function sendTextComment() {
+    const text = commentDraft.trim();
+    if (!text || sendComment.isPending) return;
+    sendComment.mutate({ kind: 'text', text, requestId: randomUUID() });
+  }
+
+  const time = narrative?.timeLabel ?? room.v3?.timeLabel ?? '23:52';
+  const place = narrative?.locationName ?? room.v3?.locationName ?? room.scene.title;
+  const decisionLabel = narrative?.decision ? {
+    publish: '公开完整记录与姓名',
+    redacted: '公开事实，但隐去受保护身份',
+    seal: '封存原件，等待正式复核',
+    destroy: '销毁那份敏感材料',
+  }[narrative.decision] : null;
+
+  return <>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <View style={n.sceneBar}>
+        <View style={styles.flex}>
+          <Text style={n.sceneKicker}>第 {narrative?.act ?? room.turn} 幕 · {time}</Text>
+          <Text numberOfLines={1} style={n.scenePlace}>{place}</Text>
+        </View>
+        <View style={n.timer}>
+          {resolving ? <ActivityIndicator size="small" color={colors.gold} /> : <Clock3 size={15} color={seconds < 30 ? colors.error : colors.dim} />}
+          <Text style={[n.timerText, seconds < 30 && !resolving && { color: colors.error }]}>
+            {resolving ? '有人还在写' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
+          </Text>
+        </View>
+      </View>
+
+      <ScrollView ref={feed} contentContainerStyle={n.feed} keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets>
+        <Banner message={error} retry={retry} />
+        {!room.history.length && <View style={n.opening}>
+          <Meta color={colors.gold}>今晚 · 第三档案馆</Meta>
+          <Text style={n.openingTitle}>{room.displayTitle}</Text>
+          {room.scene.description.split(/\n{2,}/u).map((paragraph, index) =>
+            <Text key={index} selectable style={n.openingText}>{paragraph}</Text>)}
+        </View>}
+
+        {earlier.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: showEarlier }}
+          onPress={() => setShowEarlier(!showEarlier)} style={n.earlierToggle}>
+          <Text style={n.earlierLabel}>{showEarlier ? '收起前情' : `回看前 ${earlier.length} 幕`}</Text>
+          <ChevronDown size={17} color={colors.dim} style={{ transform: [{ rotate: showEarlier ? '180deg' : '0deg' }] }} />
+        </Pressable>}
+        {showEarlier && earlier.map((event) => <StoryTurn key={event.turn} event={event} latest={false} />)}
+        {latest && <StoryTurn event={latest} latest />}
+
+        {submitted && !latest?.ownAction && <View style={n.waitingNote}>
+          <Text style={n.waitingKicker}>你已经写下了</Text>
+          <Text style={n.waitingText}>{submitted}</Text>
+          <Text style={n.waitingMeta}>{resolving ? '现在轮到现场回应。' : `还有 ${awaiting.length} 位玩家在写。`}</Text>
+        </View>}
+
+        {room.outcome && <View style={n.ending}>
+          <Meta color={colors.gold}>天亮之前</Meta>
+          <Text style={n.openingTitle}>{room.outcome.title}</Text>
+          {room.outcome.text.split(/\n{2,}/u).map((paragraph, index) =>
+            <Text key={index} selectable style={n.openingText}>{paragraph}</Text>)}
+        </View>}
+      </ScrollView>
+
+      <View style={n.bottom}>
+        <Pressable accessibilityRole="button" onPress={() => setCommentsOpen(true)}
+          style={({ pressed }) => [n.commentDock, pressed && styles.pressed]}>
+          <MessageCircle size={17} color={unread ? colors.gold : colors.dim} />
+          <Text numberOfLines={1} style={n.commentDockText}>
+            {latestComment ? `${latestComment.userName}：${commentSummary(latestComment)}` : '大家说 · 和队友说一句'}
+          </Text>
+          {unread > 0 && <View style={n.unread}><Text style={n.unreadText}>{unread}</Text></View>}
+          <ChevronRight size={16} color={colors.dim} />
+        </Pressable>
+
+        {ended ? <Button label="查看这一夜" icon={BookOpen} onPress={onRecap} />
+          : submitted || resolving ? <View style={n.quietStatus}>
+            {resolving ? <ActivityIndicator size="small" color={colors.gold} /> : <Clock3 size={17} color={colors.dim} />}
+            <Text style={n.quietStatusText}>{resolving ? '现场正在回应你们的行动' : `行动已写下 · ${collected} / ${room.capacity} 人`}</Text>
+          </View>
+          : <View style={n.composer}>
+            <TextInput value={draft.text} onChangeText={update} multiline maxLength={500} editable={canWrite}
+              placeholder="我想……" placeholderTextColor={colors.dim} selectionColor={colors.gold}
+              style={n.input} accessibilityLabel="写下本轮行动"
+              onFocus={() => setTimeout(() => feed.current?.scrollToEnd({ animated: true }), 120)} />
+            <View style={n.composerActions}>
+              <View style={n.tools}>
+                <IconButton icon={Users} label="查看档案" onPress={() => {
+                  setRecordTab('now');
+                  setSelectedAct(null);
+                  setSelectedPerson(null);
+                  setRecordsOpen(true);
+                }} />
+                <Meta>{collected} / {room.capacity} 人已写</Meta>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="提交行动" disabled={!draft.text.trim() || sendAction.isPending}
+                onPress={submitAction} style={({ pressed }) => [n.send, (!draft.text.trim() || sendAction.isPending) && n.sendDisabled, pressed && styles.pressed]}>
+                {sendAction.isPending ? <ActivityIndicator size="small" color={colors.canvas} />
+                  : <ArrowUp size={20} color={colors.canvas} strokeWidth={2.4} />}
+              </Pressable>
+            </View>
+          </View>}
+        {!!sendAction.error && <Text style={n.inlineError}>{message(sendAction.error)}</Text>}
+      </View>
+    </KeyboardAvoidingView>
+
+    <Sheet visible={commentsOpen} title="大家说" onClose={() => setCommentsOpen(false)}>
+      <View style={n.commentTools}>
+        <Meta color={colors.gold}>{comments.length ? `${comments.length} 条现场交流` : '还没有人说话'}</Meta>
+        <Meta>这些消息不会代替正式行动</Meta>
+      </View>
+      {comments.length ? comments.map((comment) => <CommentLine key={comment.id} comment={comment} mine={comment.userId === room.viewerId} />)
+        : <Text style={n.emptyComment}>想提醒队友、交换判断，或者只是说一句“我在”，都可以从这里开始。</Text>}
+      {ended ? <Text style={n.commentReadOnly}>对局已经结束，这里的讨论保留为只读记录。</Text> : <>
+      <Text style={n.sectionLabel}>快捷说一句</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={n.quickRow} keyboardShouldPersistTaps="handled">
+        {quickPhrases.map(({ id, label }) => <Pressable key={id} accessibilityRole="button" disabled={sendComment.isPending}
+          onPress={() => sendComment.mutate({ kind: 'quick', quickId: id, requestId: randomUUID() })}
+          style={({ pressed }) => [n.quickChip, pressed && styles.pressed]}>
+          <Text style={n.quickText}>{label}</Text>
+        </Pressable>)}
+      </ScrollView>
+      <Text style={n.sectionLabel}>表情</Text>
+      <View style={n.stickerGrid}>
+        {stickers.map(({ id, emoji, label }) => <Pressable key={id} accessibilityRole="button"
+          accessibilityLabel={label} disabled={sendComment.isPending}
+          onPress={() => sendComment.mutate({ kind: 'sticker', stickerId: id, requestId: randomUUID() })}
+          style={({ pressed }) => [n.sticker, pressed && styles.pressed]}>
+          <Text style={n.stickerEmoji}>{emoji}</Text><Text style={n.stickerLabel}>{label}</Text>
+        </Pressable>)}
+      </View>
+      {!!awaiting.length && room.phase === 'COLLECTING' && <>
+        <Text style={n.sectionLabel}>轻轻催一下</Text>
+        <View style={n.nudgeRow}>{awaiting.map((player) => <Pressable key={player.id} accessibilityRole="button"
+          disabled={sendComment.isPending || nudgedThisTurn.has(player.id)}
+          onPress={() => sendComment.mutate({ kind: 'nudge', targetId: player.id, requestId: randomUUID() })}
+          style={({ pressed }) => [n.nudgeChip, nudgedThisTurn.has(player.id) && styles.inactive, pressed && styles.pressed]}>
+          <Hand size={14} color={colors.gold} /><Text style={n.nudgeText}>{nudgedThisTurn.has(player.id) ? `已提醒 ${player.name}` : `催 ${player.name}`}</Text>
+        </Pressable>)}</View>
+      </>}
+      <View style={n.commentInputRow}>
+        <TextInput value={commentDraft} onChangeText={setCommentDraft} maxLength={160} placeholder="写一句给房间里的大家"
+          placeholderTextColor={colors.dim} selectionColor={colors.gold} style={n.commentInput}
+          onSubmitEditing={sendTextComment} returnKeyType="send" />
+        <IconButton icon={Send} label="发送评论" disabled={!commentDraft.trim() || sendComment.isPending} onPress={sendTextComment} />
+      </View>
+      </>}
+      {!!sendComment.error && <Text style={n.inlineError}>{message(sendComment.error)}</Text>}
+    </Sheet>
+
+    <Sheet visible={recordsOpen} title={room.displayTitle} onClose={() => setRecordsOpen(false)}>
+      <Segment options={[
+        { value: 'now', label: '此刻' }, { value: 'acts', label: '前幕' },
+        { value: 'people', label: '人物' }, { value: 'clues', label: '线索' },
+      ]} value={recordTab} onChange={(value) => {
+        setRecordTab(value);
+        setSelectedAct(null);
+        setSelectedPerson(null);
+      }} />
+      {recordTab === 'now' && <>
+        <Surface>
+          <View style={n.sectionHead}><NotebookText size={18} color={colors.gold} /><Title>{room.players.find(({ id }) => id === room.viewerId)?.name ?? '我的角色'}</Title></View>
+          <Body>{narrative?.role.background ?? room.roleBrief?.background}</Body>
+          <View style={n.rule} />
+          <Meta color={colors.gold}>你想守住的事</Meta><Body>{narrative?.role.goal ?? room.roleBrief?.goal}</Body>
+          {!!narrative?.role.secret && <><View style={n.rule} /><Meta color={colors.gold}>只有你知道</Meta><Body>{narrative.role.secret}</Body></>}
+          {!!narrative?.role.specialty && <><View style={n.rule} /><Meta color={colors.gold}>你擅长</Meta><Body>{narrative.role.specialty}</Body></>}
+          {!!decisionLabel && <><View style={n.rule} /><Meta color={colors.gold}>你现在的决定</Meta><Body>{decisionLabel}</Body></>}
+        </Surface>
+        <SectionTitle>现在该做什么</SectionTitle>
+        {narrative?.objectives.map((item, index) => <View key={item} style={n.objective}>
+          <Text style={n.objectiveIndex}>{index + 1}</Text><Body>{item}</Body>
+        </View>)}
+        <SectionTitle>仍未解开</SectionTitle>
+        {narrative?.openQuestions.map((item) => <Body key={item} muted>· {item}</Body>)}
+        <SectionTitle>这本册子在说什么</SectionTitle>
+        {narrative?.glossary.map((item) => <View key={item.term} style={n.glossary}>
+          <Text style={n.recordTitle}>{item.term}</Text><Text style={n.recordText}>{item.meaning}</Text>
+        </View>)}
+      </>}
+      {recordTab === 'acts' && <>
+        {!selectedAct && <>
+          <SectionTitle>回看之前每一幕</SectionTitle>
+          {room.history.length ? room.history.map((event) => <Pressable key={event.turn} accessibilityRole="button"
+            onPress={() => setSelectedAct(event.turn)} style={({ pressed }) => [n.personRow, pressed && styles.pressed]}>
+            <View style={styles.flex}><Text style={n.recordTitle}>第 {event.turn} 幕 · {event.scene}</Text>
+              <Meta>{event.text.slice(0, 42)}…</Meta></View><ChevronRight size={17} color={colors.dim} />
+          </Pressable>) : <Body muted>第一幕还没有结束。</Body>}
+        </>}
+        {selectedAct && <>
+          <Pressable accessibilityRole="button" onPress={() => setSelectedAct(null)} style={n.actBack}>
+            <ChevronDown size={16} color={colors.gold} /><Text style={n.actBackText}>返回幕目</Text>
+          </Pressable>
+          {archivedAct.isPending ? <ActivityIndicator color={colors.gold} />
+            : archivedAct.data ? <>
+              <Surface>
+                <Meta color={colors.gold}>第 {archivedAct.data.act} 幕 · {archivedAct.data.timeLabel}</Meta>
+                <SectionTitle>{archivedAct.data.scene}</SectionTitle>
+                <Meta>{archivedAct.data.locationName}</Meta>
+                {archivedAct.data.publicText.split(/\n{2,}/u).map((part) => <Body key={part}>{part}</Body>)}
+              </Surface>
+              <SectionTitle>当时的我</SectionTitle>
+              <Surface><Body>{archivedAct.data.role.background}</Body><View style={n.rule} />
+                <Meta color={colors.gold}>当时的已知线索</Meta>
+                {archivedAct.data.notes.length ? archivedAct.data.notes.map((note) => <View key={note.id}>
+                  <Text style={n.recordTitle}>{note.title}</Text><Text style={n.recordText}>{note.text}</Text>
+                </View>) : <Text style={n.recordEmpty}>这一幕结束时还没有确认关键事实。</Text>}
+              </Surface>
+              <SectionTitle>这一幕的行动</SectionTitle>
+              {archivedAct.data.actions.map((action) => <View key={action.userId} style={n.actionLine}>
+                <Text style={n.recordTitle}>{action.roleName ?? action.userName}</Text><Text style={n.recordText}>{action.action}</Text>
+              </View>)}
+            </> : <Banner message={message(archivedAct.error)} retry={() => void archivedAct.refetch()} />}
+        </>}
+      </>}
+      {recordTab === 'people' && <>
+        {!selectedPerson && <>
+          <SectionTitle>人物档案</SectionTitle>
+          {narrative?.people.map((person) => <Pressable key={person.id} accessibilityRole="button"
+            onPress={() => setSelectedPerson(person.id)} style={({ pressed }) => [n.personRow, pressed && styles.pressed]}>
+            <Users size={17} color={person.id === room.viewerId ? colors.gold : colors.dim} />
+            <View style={styles.flex}><Text style={n.recordTitle}>{person.name}{person.roleName ? ` · ${person.roleName}` : ''}</Text>
+              <Meta>{person.location ?? person.publicProfile.slice(0, 32)}</Meta></View>
+            <ChevronRight size={17} color={colors.dim} />
+          </Pressable>)}
+        </>}
+        {selectedPerson && (() => {
+          const person = narrative?.people.find((entry) => entry.id === selectedPerson);
+          if (!person) return <Body muted>没有这份人物档案。</Body>;
+          return <>
+            <Pressable accessibilityRole="button" onPress={() => setSelectedPerson(null)} style={n.actBack}>
+              <ChevronDown size={16} color={colors.gold} /><Text style={n.actBackText}>返回人物</Text>
+            </Pressable>
+            <Surface>
+              <Meta color={colors.gold}>{person.roleName ?? '在场人物'}</Meta><SectionTitle>{person.name}</SectionTitle>
+              <Body>{person.publicProfile}</Body>
+              {!!person.location && <Meta>现在在：{person.location}</Meta>}
+            </Surface>
+            <SectionTitle>你已经发现的关系</SectionTitle>
+            {person.knownDetails.length ? person.knownDetails.map((detail) => <Body key={detail}>· {detail}</Body>)
+              : <Body muted>还没有能确认的关系。去同一地点调查，或用行动询问对方。</Body>}
+          </>;
+        })()}
+      </>}
+      {recordTab === 'clues' && <>
+        <SectionTitle>你注意到的事</SectionTitle>
+        {narrative?.notes.length ? narrative.notes.map((note) => <View key={note.id} style={n.recordItem}>
+          <Sparkles size={16} color={colors.gold} /><View style={styles.flex}>
+            <Text style={n.recordTitle}>{note.title}</Text><Text style={n.recordText}>{note.text}</Text>
+          </View>
+        </View>) : <Text style={n.recordEmpty}>你还没有确认任何关键事实。</Text>}
+        <SectionTitle>手上的材料</SectionTitle>
+        {narrative?.items.length ? narrative.items.map((item) => <View key={item.id} style={n.recordItem}>
+          <Package size={16} color={colors.gold} /><View style={styles.flex}>
+            <Text style={n.recordTitle}>{item.title}{item.mine ? ' · 在你手里' : ' · 可查看'}</Text>
+            <Text style={n.recordText}>{item.text}</Text>
+          </View>
+        </View>) : <Text style={n.recordEmpty}>还没有能带到手里的材料。</Text>}
+      </>}
+    </Sheet>
+  </>;
+}
+
+const n = StyleSheet.create({
+  sceneBar: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: scriptColors.border, backgroundColor: scriptColors.canvas },
+  sceneKicker: { color: scriptColors.accent, fontSize: 12, lineHeight: 17, fontWeight: '700', letterSpacing: 0.8 },
+  scenePlace: { color: scriptColors.text, fontFamily: 'serif', fontSize: 21, lineHeight: 29, fontWeight: '700' },
+  timer: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 67, justifyContent: 'flex-end' },
+  timerText: { color: scriptColors.text, fontSize: 15, lineHeight: 20, fontVariant: ['tabular-nums'], fontWeight: '700' },
+  feed: { width: '100%', maxWidth: 680, minHeight: '100%', alignSelf: 'center', paddingHorizontal: 22, paddingTop: 22,
+    paddingBottom: 34, gap: 24, backgroundColor: scriptColors.canvas },
+  opening: { gap: 12, paddingTop: 6 },
+  openingTitle: { color: scriptColors.text, fontFamily: 'serif', fontSize: 30, lineHeight: 41, fontWeight: '700' },
+  openingText: { color: scriptColors.text, fontFamily: 'serif', fontSize: 18, lineHeight: 31 },
+  earlierToggle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  earlierLabel: { color: scriptColors.muted, fontSize: 14, fontWeight: '600' },
+  storyTurn: { gap: 13, paddingBottom: 22, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: scriptColors.border },
+  storyTurnLatest: { borderBottomWidth: 0, paddingBottom: 0 },
+  storyText: { color: scriptColors.text, fontSize: 18, lineHeight: 31, letterSpacing: 0.15 },
+  privateNote: { gap: 7, paddingLeft: 14, borderLeftWidth: 2, borderLeftColor: '#7E6B4F' },
+  privateHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  privateLabel: { color: colors.gold, fontSize: 12, fontWeight: '700', letterSpacing: 0.7 },
+  privateText: { color: scriptColors.muted, fontSize: 15, lineHeight: 25 },
+  clueNote: { padding: 12, gap: 5, borderRadius: 10, backgroundColor: scriptColors.panel },
+  clueTitle: { color: scriptColors.text, fontSize: 15, lineHeight: 21, fontWeight: '700' },
+  waitingNote: { gap: 8, paddingVertical: 18, paddingHorizontal: 16, backgroundColor: '#171D17', borderRadius: 4,
+    borderLeftWidth: 2, borderLeftColor: colors.gold },
+  waitingKicker: { color: colors.gold, fontSize: 12, fontWeight: '700', letterSpacing: 0.7 },
+  waitingText: { color: scriptColors.text, fontFamily: 'serif', fontSize: 17, lineHeight: 27 },
+  waitingMeta: { color: scriptColors.muted, fontSize: 13, lineHeight: 20 },
+  ending: { gap: 12, paddingTop: 8 },
+  bottom: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: scriptColors.border, backgroundColor: scriptColors.canvas,
+    paddingHorizontal: 18, paddingTop: 9, paddingBottom: 10, gap: 8 },
+  commentDock: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
+  commentDockText: { flex: 1, color: scriptColors.muted, fontSize: 13, lineHeight: 19 },
+  unread: { minWidth: 20, height: 20, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: colors.gold },
+  unreadText: { color: colors.canvas, fontSize: 11, fontWeight: '800' },
+  composer: { gap: 8, padding: 12, borderRadius: 16, backgroundColor: scriptColors.panel, borderWidth: 1, borderColor: scriptColors.border },
+  input: { minHeight: 54, maxHeight: 150, paddingTop: 2, paddingBottom: 7, color: scriptColors.text, fontFamily: 'serif',
+    fontSize: 17, lineHeight: 25, textAlignVertical: 'top' },
+  composerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
+  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.gold },
+  sendDisabled: { opacity: 0.36 },
+  quietStatus: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  quietStatusText: { color: scriptColors.muted, fontSize: 14, lineHeight: 20 },
+  inlineError: { color: colors.error, fontSize: 13, lineHeight: 19 },
+  commentTools: { gap: 3, paddingBottom: 4 },
+  commentReadOnly: { color: colors.muted, fontSize: 14, lineHeight: 22, paddingVertical: 10 },
+  commentLine: { gap: 5, paddingVertical: 11, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.panel },
+  commentMine: { borderLeftWidth: 2, borderLeftColor: colors.gold },
+  commentHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  commentName: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  commentText: { color: colors.text, fontSize: 15, lineHeight: 23 },
+  commentNudge: { color: colors.gold },
+  emptyComment: { color: colors.muted, fontSize: 14, lineHeight: 23, paddingVertical: 14 },
+  sectionLabel: { color: colors.text, fontFamily: 'serif', fontSize: 17, lineHeight: 25, fontWeight: '700', marginTop: 8 },
+  quickRow: { gap: 8, paddingRight: 8 },
+  quickChip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 20, backgroundColor: colors.raised,
+    borderWidth: 1, borderColor: colors.border },
+  quickText: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  stickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sticker: { width: '23%', minWidth: 68, minHeight: 72, alignItems: 'center', justifyContent: 'center', gap: 3,
+    borderRadius: 12, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.border },
+  stickerEmoji: { fontSize: 24, lineHeight: 31 },
+  stickerLabel: { color: colors.muted, fontSize: 11, lineHeight: 15 },
+  nudgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  nudgeChip: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 20,
+    backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.border },
+  nudgeText: { color: colors.text, fontSize: 14 },
+  commentInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border, paddingTop: 10 },
+  commentInput: { flex: 1, minHeight: 44, color: colors.text, fontSize: 15, paddingHorizontal: 2 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  recordText: { color: colors.muted, fontSize: 15, lineHeight: 24 },
+  recordTitle: { color: colors.text, fontSize: 15, lineHeight: 22, fontWeight: '700' },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  recordItem: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 7 },
+  recordEmpty: { color: colors.dim, fontSize: 14, lineHeight: 22 },
+  personRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  objective: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 7 },
+  objectiveIndex: { width: 22, height: 22, borderRadius: 11, textAlign: 'center', color: colors.ink,
+    backgroundColor: colors.gold, fontWeight: '800', fontSize: 12, lineHeight: 22 },
+  glossary: { gap: 2, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  actBack: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  actBackText: { color: colors.gold, fontSize: 14, fontWeight: '700' },
+  actionLine: { gap: 3, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+});

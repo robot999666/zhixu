@@ -1,0 +1,126 @@
+<p align="center">
+  <img src="./docs/assets/hero.png" alt="织叙：一起写下，各自看见" width="100%">
+</p>
+
+<h1 align="center">织叙</h1>
+
+<p align="center">
+  一款 2–4 人联机的自由行动叙事游戏。<br>
+  每个人只看见自己掌握的那一面，所有选择最终汇入同一段时间线。
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.0.0-97583D?style=flat-square" alt="version">
+  <img src="https://img.shields.io/badge/platform-Android-27251F?style=flat-square" alt="Android">
+  <img src="https://img.shields.io/badge/server-Node.js%2024-294033?style=flat-square" alt="Node.js">
+  <img src="https://img.shields.io/badge/license-MIT-CFC1A8?style=flat-square" alt="MIT">
+</p>
+
+> 不是轮流读选项，而是几个人共同写出一段悬疑小说。
+
+## 为什么特别
+
+| 自由行动 | 私密档案 | 可回看的每一幕 | 局后真相 |
+| --- | --- | --- | --- |
+| 用自然语言调查、询问、交换材料，不必从固定选项里猜答案 | 每人拥有独立背景、目标和隐藏动机，服务端按玩家裁剪信息 | 前幕剧情、人物关系和线索不会随着页面刷新而消失 | 对局结束后展示完整时间线、人物秘密、结局条件与未解争议 |
+
+<p align="center">
+  <img src="./docs/assets/screenshots/login.png" alt="登录页" width="23%">
+  <img src="./docs/assets/screenshots/lobby.png" alt="大厅" width="23%">
+  <img src="./docs/assets/screenshots/recap.png" alt="对局回顾" width="23%">
+  <img src="./docs/assets/screenshots/truth.png" alt="局后真相" width="23%">
+</p>
+
+## 当前能力
+
+- **剧本目录**：创建房间后由房主确认剧本，开场后锁定。
+- **个人命名**：每局自动生成两字副标题，玩家可以拥有只对自己显示的名字。
+- **逐幕档案**：查看当前幕、前幕、人物资料、已发现关系与线索。
+- **对局管理**：长按已结束记录，可改名、导出 PDF、删除自己的记录。
+- **键盘友好**：表单和行动输入会随软键盘上移，并自动滚动到可见位置。
+- **服务端权威**：身份、材料持有权、私密事实和结局条件不会交给客户端判断。
+
+## 快速开始
+
+需要 Node.js 24、pnpm 10。首次运行：
+
+```bash
+corepack pnpm install
+node scripts/dev-accounts.mjs
+```
+
+终端一，启动服务端：
+
+```powershell
+$env:ACCOUNTS_FILE = (Resolve-Path data/dev-accounts.json).Path
+$env:DATABASE_PATH = (Resolve-Path data).Path + '\zhixu.sqlite3'
+$env:GAME_MODE = 'mock'
+corepack pnpm dev:server
+```
+
+终端二，启动移动端：
+
+```powershell
+$env:MOBILE_PROFILE = 'local'
+corepack pnpm dev:mobile
+```
+
+本地默认账号为 `player01` 至 `player05`，密码见 `scripts/dev-accounts.mjs`。它们只用于本地开发。
+
+## 简洁部署
+
+1. 创建五个测试账号配置，并把服务端环境变量写入 `.env`。未接模型时使用 `GAME_MODE=mock` 即可完整体验。
+2. 构建服务端镜像：
+
+```bash
+docker build -t zhixu:local .
+```
+
+3. 运行容器，将数据目录与账号文件挂载到容器：
+
+```bash
+docker run -d --name zhixu \
+  -p 3000:3000 --env-file .env \
+  -e ACCOUNTS_FILE=/run/secrets/night-accounts.json \
+  -e DATABASE_PATH=/data/zhixu.sqlite3 \
+  -v "$PWD/data:/data" \
+  -v "$PWD/data/dev-accounts.json:/run/secrets/night-accounts.json:ro" \
+  zhixu:local
+```
+
+4. 构建 Android 客户端时设置可公开的服务地址：
+
+```bash
+export MOBILE_PROFILE=local
+export EXPO_PUBLIC_API_BASE_URL=http://你的地址:3000
+corepack pnpm --dir apps/mobile exec expo run:android
+```
+
+生产构建必须显式设置 `EXPO_PUBLIC_API_BASE_URL`；仓库不包含真实服务器、生产密钥或预编译安装包。模型网关是可选项，任何兼容 Chat Completions 结构的服务均可接入，详见 `.env.example`。
+
+## 技术结构
+
+```text
+apps/mobile     Expo + React Native 客户端
+apps/server     Fastify + SQLite 权威服务端
+packages/shared Zod 接口与共享类型
+```
+
+服务端保存唯一剧本状态，并向不同玩家投影不同快照。行动可以走规则裁判，也可以接入支持结构化输出的语言模型；模型失败时由本地规则继续推进，不会让对局停在结算中。
+
+## 开发检查
+
+```bash
+corepack pnpm check
+corepack pnpm test
+```
+
+## 安全与隐私
+
+- 不提交账号哈希、环境变量、数据库、服务端地址、签名文件或安装包。
+- 其他人的私密背景和未公开线索不会出现在公共剧情或个人导出中。
+- 对局真相仅在对局结束后开放。
+
+## License
+
+[MIT](./LICENSE) © 2026 Zhixu Contributors

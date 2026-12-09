@@ -1,0 +1,12 @@
+{
+  "cli": { "appVersionSource": "local" },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "node": "24.23.0",
+      "pnpm": "10.17.1",
+      "prebuildCommand": "prebuild",
+      "android": { "buildType": "apk" }
+    }
+  }
+}

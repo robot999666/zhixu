@@ -1,0 +1,10 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+onlyBuiltDependencies:
+  - better-sqlite3
+  - esbuild
+
+patchedDependencies:
+  '@react-native/gradle-plugin@0.85.3': patches/react-native-gradle-plugin-0.85.3.patch
