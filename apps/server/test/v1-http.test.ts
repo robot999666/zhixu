@@ -24,7 +24,7 @@ test('v1 rooms expose script selection, private titles, archives, truth and per-
     const response = await fetch(origin + '/api/v1' + path, {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: {
-        'X-Zhixu-Client-Version': '1.0.0',
+        'X-Zhixu-Client-Version': '1.1.0',
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -70,6 +70,10 @@ test('v1 rooms expose script selection, private titles, archives, truth and per-
   assert.ok(room.v3?.objectives.length);
   assert.ok(room.v3?.glossary.some(({ term }) => term === '借阅凭条'));
   assert.ok(room.v3?.people.some(({ name }) => name === '老周'));
+  assert.ok(room.v3?.storyBackground);
+  assert.ok(room.v3?.cast.some(({ name }) => name === '周启明'));
+  assert.ok(room.v3?.objects.length);
+  assert.ok(!room.scene.title.startsWith('第'));
 
   for (let turn = 1; turn <= 6; turn++) {
     await Promise.all([one, two].map((player) => request(`/rooms/${room.id}/action`, player.token, {

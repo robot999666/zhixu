@@ -14,17 +14,17 @@ const accountsSchema = z.array(z.object({
   name: z.string().trim().min(1).max(40),
   salt: z.string().regex(/^[a-fA-F0-9]{32}$/),
   passwordHash: z.string().regex(/^[a-fA-F0-9]{64}$/),
-}).strict()).length(5);
+}).strict()).min(5).max(10);
 
 export type Account = z.infer<typeof accountsSchema>[number];
 export type PlayerIdentity = Pick<Account, 'id' | 'name'>;
 
 export function getAccounts(input: unknown): Account[] {
   const parsed = accountsSchema.safeParse(input);
-  if (!parsed.success) throw new Error('ACCOUNTS_FILE must contain exactly five valid accounts');
+  if (!parsed.success) throw new Error('ACCOUNTS_FILE must contain between five and ten valid accounts');
   const users = parsed.data.map((account) => account.username.toLowerCase());
   const ids = parsed.data.map((account) => account.id);
-  if (new Set(users).size !== 5 || new Set(ids).size !== 5) {
+  if (new Set(users).size !== parsed.data.length || new Set(ids).size !== parsed.data.length) {
     throw new Error('Account usernames and identifiers must be unique');
   }
   return parsed.data;

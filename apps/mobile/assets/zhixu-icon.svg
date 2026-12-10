@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="220" fill="#EDE5D5"/>
-  <rect x="92" y="92" width="840" height="840" rx="176" fill="none" stroke="#97583D" stroke-width="18"/>
-  <path d="M186 336H838M186 512H838M186 688H838" stroke="#97583D" stroke-width="7" opacity=".28"/>
-  <path d="M252 186V838M512 186V838M772 186V838" stroke="#27251F" stroke-width="7" opacity=".12"/>
-  <text x="512" y="650" text-anchor="middle" font-family="STSong,SimSun,serif" font-size="430" font-weight="700" fill="#27251F">织</text>
-  <path d="M690 250c52 58 72 120 61 186" fill="none" stroke="#97583D" stroke-width="18" stroke-linecap="round"/>
-  <circle cx="735" cy="246" r="25" fill="#97583D"/>
-</svg>

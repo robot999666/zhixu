@@ -15,10 +15,10 @@ if (!['https:', ...(local ? ['http:'] : [])].includes(endpoint.protocol)
 const config: ExpoConfig = {
   name: local ? '织叙 · 内测' : '织叙',
   slug: 'zhixu',
-  version: '1.0.0',
+  version: '1.1.0',
   orientation: 'portrait',
-  icon: './assets/zhixu-icon.png',
-  android: { package: `org.midnightarchive.playtest${local ? '.local' : ''}`, versionCode: 5, softwareKeyboardLayoutMode: 'resize' },
+  icon: './assets/icon.png',
+  android: { package: `org.midnightarchive.playtest${local ? '.local' : ''}`, versionCode: 6, softwareKeyboardLayoutMode: 'resize' },
   plugins: ['expo-secure-store', ...(local ? ['./plugins/with-local-http.cjs'] : [])],
   extra: { apiBaseUrl: endpoint.origin },
 };

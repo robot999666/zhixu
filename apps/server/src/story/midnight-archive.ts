@@ -190,11 +190,11 @@ export const scenario: ScenarioDefinition = {
     },
     handover: {
       id: 'handover', title: '紧急交接',
-      description: '临时接收窗口已开启。证据经过两次交叉核验后，两名角色可联名申请公开。两名角色也可联名提议封存待查。同回合两条路线同时达成时优先封存，保住证据。',
+      description: '临时接收窗口已开启。证据经过两次交叉核验后，两名角色可联名申请公开，两名角色也可联名提议按封存令封存原件。同回合两条路线同时达成时以封存为先，先保全材料。',
       earliestExit: 6, latestExit: 8,
       quietText: '接收员把没签完的单子夹在台灯下，等你们交出完整的手续。',
-      nextSteps: '选择联署公开证据或封存待查。闭窗前两项都不满足时，只留下未决记录。',
-      hints: ['在公开复核申请上签名，申请公开可核实的证据。', '签署封存申请，将目前掌握的材料交接待查。'],
+      nextSteps: '选择联署公开证据，或联署按封存令封存原件。闭窗前两项都不满足时，只留下未决记录。',
+      hints: ['在公开复核申请上签名，申请公开可核实的证据。', '签署封存申请，让原件按封存令如期封存。'],
       objectives: [
         { counter: 'verified', minimum: 2, label: '交叉核验' },
         { counter: 'publish', minimum: 2, label: '公开联署' },
@@ -235,7 +235,7 @@ export const scenario: ScenarioDefinition = {
       reveals: [dispatchReveal],
     },
     sealed: {
-      id: 'sealed', title: '封存待查',
+      id: 'sealed', title: '封存',
       description: '接收员将现有材料装入封袋，复勘编号已签收。档案馆恢复了照明，下一次查阅要等开封手续。',
       text: '接收员将现有材料装入封袋，复勘编号已签收。档案馆恢复了照明，下一次查阅要等开封手续。',
       reveals: [],

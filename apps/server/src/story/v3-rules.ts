@@ -6,13 +6,18 @@ import {
   type V2State,
 } from './v2-state.js';
 import { settleV2 } from './v2-rules.js';
-import { v3FactTitles, v3Intro, v3LocationCopy, v3RoleBrief, v3Scenario } from './v3-content.js';
+import { v3ActTitles, v3FactTitles, v3Intro, v3LocationCopy, v3RoleBrief, v3Scenario } from './v3-content.js';
 import type { V3Interpretation, V3Ruling } from './v3-model.js';
 import { initialV3, v3MaxActs, v3TimeLabel, type V3State } from './v3-state.js';
 
 const irreversibleHint = /(销毁|烧掉|撕碎|破封|开柜|合闸|恢复供电|脱敏|报警|公示|公开.{0,8}(?:姓名|电话|身份))/u;
 const submitHint = /(提交|交给接收|移交窗口|送进窗口|向窗口递交)/u;
 const policeHint = /(报警|叫警察|联系警方)/u;
+const stanceHints: readonly [Stance, RegExp][] = [
+  ['publish', /(公开完整记录|公开.{0,6}(?:姓名|原件)|全文公开|署名公开|公之于众)/u],
+  ['redacted', /(脱敏公开|公开事实.{0,8}隐去|隐去.{0,6}(?:姓名|身份|电话|住址|联系方式)|匿名公开)/u],
+  ['seal', /(签署封存|封存原件|按封存令|如期封存)/u],
+];
 
 function v3State(input: EngineInput) {
   if (!input.state.v3) throw new Error('Missing v3 story state');
@@ -24,7 +29,7 @@ export function v3Scene(state: StoryState) {
   const location = current.world.locations[roster(current.world)[0] ?? 'archivist'] ?? 'archive';
   return {
     id: `v3-act-${current.act}`,
-    title: `第 ${current.act} 幕 · ${['停电之后', '柜前', '两条时间线', '旧报里的名字', '窗口前', '天亮之前'][current.act - 1] ?? '天亮之前'}`,
+    title: v3ActTitles[current.act - 1] ?? '天亮之前',
     description: current.act === 1 ? v3Intro : v3LocationCopy[location],
     hints: [],
   };
@@ -85,7 +90,18 @@ function applyRuling(
       item.viewers = [...new Set([...item.viewers, role])];
       item.facts = [...new Set([...item.facts, ...ruling.learnedFactIds as FactId[]])];
     }
-    if (ruling.decision) state.world.stance[role] = ruling.decision as Stance;
+    if (ruling.decision) {
+      state.world.stance[role] = ruling.decision as Stance;
+    } else {
+      let hinted: Stance | undefined;
+      for (const [stance, pattern] of stanceHints) {
+        if (pattern.test(action.text)) {
+          hinted = stance;
+          break;
+        }
+      }
+      if (hinted) state.world.stance[role] = hinted;
+    }
     if (ruling.observation) {
       state.observations.push({
         id: `observe-${input.turnNumber}-${role}-${state.observations.length + 1}`,

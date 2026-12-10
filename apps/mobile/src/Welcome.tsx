@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable,
+  ActivityIndicator, Alert, Image, ImageBackground, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable,
   RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,13 +8,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import {
-  ArrowRight, ClipboardPaste, Download, Eye, EyeOff, FolderOpen, KeyRound, LogOut, PenLine, Plus,
+  ArrowRight, ClipboardPaste, Download, Eye, EyeOff, FolderOpen, Info, KeyRound, LogOut, PenLine, Plus,
   RefreshCw, Trash2, Users, X,
 } from 'lucide-react-native';
 import { joinRoomSchema, type Capacity, type RoomSummary } from '@night/shared';
 import { Banner, Button, IconButton, Sheet, colors } from './ui';
 
-const hero = require('../assets/archive-hero.jpg');
+const hero = require('../assets/zhixu-hero.png');
+const lobbyTexture = require('../assets/zhixu-lobby.png');
 const capacities: readonly Capacity[] = [2, 3, 4];
 const roomStatus = {
   WAITING: { status: '等待开局', action: '进入房间' },
@@ -69,7 +70,8 @@ export function LoginScreen({ error, busy, onLogin }: {
             <View style={styles.heroCopy}>
               <View style={styles.goldRule} />
               <Text accessibilityRole="header" style={styles.heroTitle}>织叙</Text>
-              <Text style={styles.heroNote}>一起写下，各自看见</Text>
+              <Text style={styles.heroNote}>万千故事，自此交织。</Text>
+              <Text style={styles.heroTagline}>每个人，都是故事的一根线。</Text>
             </View>
           </View>
           <View style={styles.loginForm}>
@@ -143,7 +145,7 @@ function RoomCard({ room, featured, disabled, onOpen, onManage }: {
   </Pressable>;
 }
 
-export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh, onOpen, onCreate, onJoin, onLogout, onRename, onExport, onDelete }: {
+export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh, onOpen, onCreate, onJoin, onLogout, onRename, onExport, onDelete, onAbout }: {
   rooms: RoomSummary[];
   loading: boolean;
   refreshing: boolean;
@@ -154,6 +156,7 @@ export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh
   onCreate: (capacity: Capacity) => Promise<boolean>;
   onJoin: (code: string) => Promise<boolean>;
   onLogout: () => void;
+  onAbout: () => void;
   onRename: (room: RoomSummary, suffix: string | null) => Promise<void>;
   onExport: (room: RoomSummary) => Promise<void>;
   onDelete: (room: RoomSummary) => Promise<void>;
@@ -251,21 +254,23 @@ export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh}
         tintColor={colors.gold} colors={[colors.gold]} progressBackgroundColor={colors.raised} />}>
       <View style={styles.lobbyFrame}>
-        <View style={styles.lobbyHero}>
+        <ImageBackground source={lobbyTexture} resizeMode="cover" style={styles.lobbyHero}>
           <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
-            colors={['#E7DCC7', '#F8F3E8', '#D9CBB1']} locations={[0, 0.55, 1]}
+            colors={['rgba(245,239,227,0.25)', 'rgba(237,227,207,0.72)', 'rgba(217,203,177,0.94)']} locations={[0, 0.55, 1]}
             start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} />
           <View style={styles.lobbyHeader}>
             <View style={styles.lobbyHeading}>
               <View style={styles.goldRule} />
               <Text accessibilityRole="header" style={styles.lobbyTitle}>织叙</Text>
               <Text style={styles.lobbySubtitle}>我的书卷</Text>
+              <Text style={styles.lobbySlogan}>万千故事，自此交织。</Text>
             </View>
             <View style={styles.heroControl}>
+              <IconButton icon={Info} label="关于织叙" disabled={busy} onPress={onAbout} />
               <IconButton icon={LogOut} label="退出登录" disabled={busy} onPress={onLogout} />
             </View>
           </View>
-        </View>
+        </ImageBackground>
         <View style={styles.lobbyContent}>
           <View style={[styles.lobbyActions, stacked && styles.column]}>
             <View style={stacked ? undefined : styles.fill}>
@@ -319,8 +324,8 @@ export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh
               contentContainerStyle={styles.sheetContent}>
               {sheet === 'create' ? <>
                 <View style={styles.fieldGroup}>
-                  <Text accessibilityRole="header" style={styles.roomTitle}>先开一间房</Text>
-                  <Text style={styles.muted}>创建后由房主从剧本目录确认故事；当前提供《午夜档案室》v1。</Text>
+                  <Text accessibilityRole="header" style={styles.roomTitle}>创建房间</Text>
+                  <Text style={styles.muted}>由房主确认剧本后开局。本期可选《午夜档案室》。</Text>
                 </View>
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>玩家人数</Text>
@@ -414,6 +419,7 @@ const styles = StyleSheet.create({
   goldRule: { width: 31, height: 2, borderRadius: 1, backgroundColor: colors.gold, marginBottom: 5 },
   heroTitle: { color: colors.text, fontFamily: 'serif', fontSize: 43, fontWeight: '700', letterSpacing: 1.2 },
   heroNote: { color: colors.muted, fontSize: 15, lineHeight: 23 },
+  heroTagline: { color: colors.text, fontSize: 13, lineHeight: 20, letterSpacing: 0.5 },
   loginForm: { gap: 15, paddingHorizontal: 24, paddingTop: 10, paddingBottom: 26 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 22 },
   fieldGroup: { gap: 7 },
@@ -432,6 +438,7 @@ const styles = StyleSheet.create({
   lobbyHeading: { flex: 1, alignItems: 'flex-start' },
   lobbyTitle: { color: colors.text, fontFamily: 'serif', fontSize: 33, fontWeight: '700', letterSpacing: 0.8 },
   lobbySubtitle: { color: colors.muted, fontSize: 13, letterSpacing: 2, marginTop: 1 },
+  lobbySlogan: { color: colors.gold, fontSize: 13, lineHeight: 20, marginTop: 4 },
   heroControl: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: '#F8F3E8CC' },
   lobbyContent: { paddingHorizontal: 20, paddingTop: 14, gap: 10 },
   lobbyActions: { flexDirection: 'row', gap: 10 },
@@ -465,9 +472,9 @@ const styles = StyleSheet.create({
   capacityRow: { flexDirection: 'row', gap: 8 },
   capacityChoice: { flex: 1, minHeight: 49, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 8 },
-  capacitySelected: { borderColor: colors.gold, backgroundColor: '#3B3322' },
+  capacitySelected: { borderColor: colors.gold, backgroundColor: colors.raised },
   capacityText: { color: colors.muted, fontWeight: '600', fontSize: 15, textAlign: 'center' },
-  capacityTextSelected: { color: colors.gold },
+  capacityTextSelected: { color: colors.text },
   codeInput: { fontFamily: 'monospace' },
   manageTitle: { color: colors.text, fontFamily: 'serif', fontSize: 23, lineHeight: 32, fontWeight: '700' },
 });

@@ -4,8 +4,8 @@ import {
   evidenceDefinition, evidenceTitle, factText, initialV2, knows, roleName, roster, type Stance, type V2State,
 } from './v2-state.js';
 import {
-  v3ActTitles, v3ClockLabels, v3DecisionLabels, v3FactTitles, v3Glossary, v3Intro, v3LocationCopy,
-  v3Objectives, v3RoleBrief,
+  v3ActTitles, v3Cast, v3ClockLabels, v3DecisionLabels, v3FactTitles, v3Glossary, v3Intro, v3LocationCopy,
+  v3ObjectNotes, v3Objectives, v3RoleBrief, v3StoryBackground,
 } from './v3-content.js';
 
 export interface V3Observation {
@@ -120,6 +120,9 @@ export function projectV3(
     timeLabel: v3TimeLabel(state.act),
     locationId,
     locationName: v2Scenario.locations[locationId].title,
+    storyBackground: v3StoryBackground,
+    cast: v3Cast.map((person) => ({ name: person.name, blurb: person.blurb })),
+    objects: (v3ObjectNotes[locationId] ?? []).map((item) => ({ name: item.name, note: item.note })),
     opening: turn === 0 ? v3Intro : v3LocationCopy[locationId],
     role: {
       background: profile.background,
@@ -129,7 +132,12 @@ export function projectV3(
       relationships: viewer ? v3RoleBrief[viewer].relationships.map((relationship) => ({
         name: relationship.name,
         text: relationship.text,
-        revealed: true,
+        revealed: (() => {
+          const other = Object.values(v2Scenario.roles).find((candidate) => candidate.name === relationship.name);
+          if (!other || other.id === viewer) return true;
+          return world.locations[other.id] === world.locations[viewer]
+            || knows(world, viewer, 'F9') || knows(world, viewer, 'F10');
+        })(),
       })) : [],
     },
     objectives,

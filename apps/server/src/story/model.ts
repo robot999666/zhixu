@@ -10,9 +10,9 @@ import {
   type StoryResolution,
 } from './rules.js';
 
-const maxTurnMs = 45_000;
-const maxRefereeMs = 15_000;
-const maxNarrationMs = 10_000;
+const maxTurnMs = 120_000;
+const maxRefereeMs = 45_000;
+const maxNarrationMs = 30_000;
 const maxResponseBytes = 64 * 1024;
 
 const suggestionSchema = z.object({
@@ -188,7 +188,7 @@ export function createModelClient(options: ModelResolverOptions) {
             { role: 'system', content: prompt.instructions },
             { role: 'user', content: JSON.stringify(facts) },
           ],
-          max_completion_tokens: prompt.maxCompletionTokens,
+          max_tokens: prompt.maxCompletionTokens,
           response_format: options.jsonMode === 'schema'
             ? { type: 'json_schema', json_schema: { name: prompt.name, strict: true, schema: prompt.schema } }
             : { type: 'json_object' },

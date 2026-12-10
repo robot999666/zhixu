@@ -15,7 +15,7 @@ export class ApiError extends Error {
 }
 
 export type ApiMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
-export const clientVersion = '1.0.0';
+export const clientVersion = '1.1.0';
 
 export async function api<T>(
   path: string, schema: z.ZodType<T>, token?: string, body?: object, signal?: AbortSignal, method?: ApiMethod,

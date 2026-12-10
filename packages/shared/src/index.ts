@@ -127,9 +127,12 @@ export const v3PersonSchema = z.object({
 });
 export const v3RelationshipSchema = z.object({ name: z.string(), text: z.string(), revealed: z.boolean() });
 export const v3GlossarySchema = z.object({ term: z.string(), meaning: z.string() });
+export const v3CastSchema = z.object({ name: z.string(), blurb: z.string() });
+export const v3ObjectNoteSchema = z.object({ name: z.string(), note: z.string() });
 export const v3NarrativeViewSchema = z.object({
   act: z.number().int().min(1), maxActs: z.number().int().min(1),
   timeLabel: z.string(), locationId: z.string(), locationName: z.string(),
+  storyBackground: z.string(), cast: z.array(v3CastSchema), objects: z.array(v3ObjectNoteSchema),
   opening: z.string(), role: z.object({
     background: z.string(), goal: z.string(), specialty: z.string(),
     relationships: z.array(v3RelationshipSchema), secret: z.string(),

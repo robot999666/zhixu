@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View,
+  Alert, ImageBackground, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -22,6 +23,9 @@ import {
   Banner, Body, Button, colors, Header, IconButton, Loading, Meta, Page, SectionTitle, Segment, Sheet,
   styles, Surface, Title,
 } from './ui';
+
+const archiveScene = require('../assets/archive-scene.png');
+const archiveTruth = require('../assets/archive-truth.png');
 
 export const roomKey = (userId: string, roomId: string) => ['room', userId, roomId] as const;
 
@@ -154,7 +158,7 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
         <Meta color={colors.gold}>{room.players.length} / {room.capacity} 人在房间</Meta>
         <Title>{room.displayTitle}</Title>
         <Body muted>{status}</Body>
-        {room.scriptSelected && <Meta color={colors.gold}>六幕 · 每幕 5 分钟 · 自由行动</Meta>}
+        {room.scriptSelected && <Meta color={colors.gold}>六幕 · 每幕约 5 分钟 · 自由行动</Meta>}
       </View>
       <Surface style={look.invite}>
         <View style={styles.between}>
@@ -185,8 +189,9 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
           {scripts.map((script) => <View key={script.id} style={look.scriptChoice}>
             <View style={styles.flex}>
               <Text style={look.itemTitle}>{script.title}</Text>
-              <Meta color={colors.gold}>{script.acts} 幕 · 每幕 {script.minutesPerAct} 分钟 · {script.minPlayers}–{script.maxPlayers} 人</Meta>
+              <Meta color={colors.gold}>{script.acts} 幕 · 每幕约 {script.minutesPerAct} 分钟 · {script.minPlayers}–{script.maxPlayers} 人</Meta>
               <Body muted>{script.description}</Body>
+              <Meta color={colors.gold}>以文字为线，以选择为梭。</Meta>
             </View>
             {host && <Button label="确认此剧本" disabled={busy} onPress={() => onScript(script.id)} />}
           </View>)}
@@ -321,15 +326,22 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
         setExportError('');
         void exportRecapPdf(recap).catch((cause) => setExportError(message(cause)));
       }} />} />
-    {recap ? <ScrollView contentContainerStyle={look.page}
-      refreshControl={<RefreshControl refreshing={query.isRefetching}
-        onRefresh={() => void query.refetch()} tintColor={colors.gold} colors={[colors.gold]} />}>
-      <Surface style={look.outcome}>
-        <Meta color={colors.gold}>{recap.displayTitle} · {recap.turns.length} 幕</Meta>
-        <Title>{recap.ending.title}</Title><Body>{recap.ending.text}</Body>
-      </Surface>
-      <Banner message={exportError} />
-      <Segment options={recapTabs} value={tab} onChange={setTab} />
+    {recap ? <ImageBackground source={archiveScene} resizeMode="cover" style={styles.flex}>
+      <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
+        colors={['rgba(245,239,227,0.90)', 'rgba(245,239,227,0.96)', 'rgba(245,239,227,0.99)']} locations={[0, 0.5, 1]} />
+      <ScrollView contentContainerStyle={look.page}
+        refreshControl={<RefreshControl refreshing={query.isRefetching}
+          onRefresh={() => void query.refetch()} tintColor={colors.gold} colors={[colors.gold]} />}>
+        {(() => {
+          const me = recap.people?.find((person) => person.id === auth.session?.userId);
+          return me?.roleName ? <Meta color={colors.gold}>你扮演：{me.roleName} · {me.publicProfile}</Meta> : null;
+        })()}
+        <Surface style={look.outcome}>
+          <Meta color={colors.gold}>{recap.displayTitle} · {recap.turns.length} 幕</Meta>
+          <Title>{recap.ending.title}</Title><Body>{recap.ending.text}</Body>
+        </Surface>
+        <Banner message={exportError} />
+        <Segment options={recapTabs} value={tab} onChange={setTab} />
       {tab === 'story' && recap.turns.map((event) => <StoryEvent key={event.turn} event={event} />)}
       {tab === 'actions' && recap.actions.map((actions, index) => <Surface key={index}>
         <Meta color={colors.gold}>第 {index + 1} 幕 · {recap.turns[index]?.scene}</Meta>
@@ -359,10 +371,15 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
         event.ownAction || event.ownFeedback || event.ownResult || event.ownClues.length)
         && <Body muted>这局没有可回顾的个人行动。</Body>}
       {tab === 'truth' && <>
-        <Surface>
-          <Meta color={colors.gold}>仅在对局结束后开放</Meta>
-          <SectionTitle>这一局究竟发生了什么</SectionTitle><Body>{recap.truth.summary}</Body>
-        </Surface>
+        <ImageBackground source={archiveTruth} resizeMode="cover" style={look.truthBanner}>
+          <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
+            colors={['rgba(14,21,18,0.62)', 'rgba(14,21,18,0.82)']} />
+          <View style={look.truthBannerInner}>
+            <Meta color="#D9BD86">仅在对局结束后开放</Meta>
+            <Text style={look.truthBannerTitle}>这一局究竟发生了什么</Text>
+            <Text style={look.truthBannerBody}>{recap.truth.summary}</Text>
+          </View>
+        </ImageBackground>
         <SectionTitle>事件时间线</SectionTitle>
         {recap.truth.timeline.map((item) => <Surface key={item.time}>
           <Meta color={colors.gold}>{item.time}</Meta><Text style={look.itemTitle}>{item.title}</Text><Body>{item.text}</Body>
@@ -392,7 +409,7 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
           <Body muted>{comment.text}</Body>
         </Surface>)}
       </>}
-    </ScrollView> : query.isPending ? <Loading message="正在整理对局档案" />
+    </ScrollView></ImageBackground> : query.isPending ? <Loading message="正在整理对局档案" />
       : <View style={look.page}><Banner message={message(query.error)} retry={() => void query.refetch()} /></View>}
   </Page>;
 }
@@ -430,5 +447,10 @@ const look = StyleSheet.create({
   eventBody: { flex: 1, gap: 7, paddingBottom: 8 },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   outcome: { borderColor: '#B89A70', backgroundColor: '#F0E4D0' },
+  truthBanner: { borderRadius: 16, overflow: 'hidden', justifyContent: 'center', minHeight: 150,
+    paddingHorizontal: 18, paddingVertical: 20 },
+  truthBannerInner: { gap: 6 },
+  truthBannerTitle: { color: '#F1E9D8', fontFamily: 'serif', fontSize: 23, lineHeight: 32, fontWeight: '700' },
+  truthBannerBody: { color: '#D8D2C2', fontSize: 15, lineHeight: 25 },
   sharedAction: { gap: 7, paddingVertical: 11, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });

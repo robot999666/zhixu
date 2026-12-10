@@ -7,7 +7,6 @@
     "dev:server": "pnpm --filter @night/server dev",
     "dev:mobile": "pnpm --filter @night/mobile start",
     "check": "pnpm -r check",
-    "test": "pnpm --filter @night/server test",
-    "demo:v1": "pnpm --filter @night/server demo:v1"
+    "test": "pnpm --filter @night/server test"
   }
 }

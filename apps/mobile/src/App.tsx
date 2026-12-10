@@ -11,6 +11,7 @@ import { exportRecapPdf } from './export';
 import { RecapScreen, RoomScreen, roomKey } from './Room';
 import { message, SessionProvider, useSession } from './session';
 import { LobbyScreen, LoginScreen } from './Welcome';
+import { AboutScreen } from './About';
 import { colors, Loading, Page } from './ui';
 
 type Routes = {
@@ -18,6 +19,7 @@ type Routes = {
   Lobby: undefined;
   Room: { roomId: string };
   Recap: { roomId: string };
+  About: undefined;
 };
 
 const Stack = createNativeStackNavigator<Routes>();
@@ -73,6 +75,7 @@ function LobbyRoute({ navigation }: NativeStackScreenProps<Routes, 'Lobby'>) {
     onCreate={(capacity) => accept({ capacity })} onJoin={(code) => accept({ code })}
     onOpen={(room) => navigation.navigate(room.phase === 'ENDED' ? 'Recap' : 'Room', { roomId: room.id })}
     onLogout={auth.logout}
+    onAbout={() => navigation.navigate('About')}
     onRename={async (room, suffix) => {
       const next = await auth.request(`/rooms/${room.id}/title`, snapshotSchema, { suffix }, undefined, 'PATCH');
       queryClient.setQueryData(roomKey(userId, room.id), next);
@@ -99,6 +102,10 @@ function RecapRoute({ navigation, route }: NativeStackScreenProps<Routes, 'Recap
   return <RecapScreen roomId={route.params.roomId} onBack={navigation.goBack} />;
 }
 
+function AboutRoute({ navigation }: NativeStackScreenProps<Routes, 'About'>) {
+  return <AboutScreen onBack={navigation.goBack} />;
+}
+
 function RoutesView() {
   const { ready, session } = useSession();
   if (!ready) return <Page><Loading message="正在打开织叙" /></Page>;
@@ -108,6 +115,7 @@ function RoutesView() {
         <Stack.Screen name="Lobby" component={LobbyRoute} />
         <Stack.Screen name="Room" component={RoomRoute} />
         <Stack.Screen name="Recap" component={RecapRoute} />
+        <Stack.Screen name="About" component={AboutRoute} />
       </> : <Stack.Screen name="Login" component={LoginRoute} />}
     </Stack.Navigator>
   </NavigationContainer>;

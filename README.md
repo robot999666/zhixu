@@ -1,22 +1,31 @@
 <p align="center">
-  <img src="./docs/assets/hero.png" alt="织叙：一起写下，各自看见" width="100%">
+  <img src="./docs/assets/hero.png" alt="织叙：万千故事，自此交织" width="100%">
 </p>
 
-<h1 align="center">织叙</h1>
+<h1 align="center">织叙 · WeaveTale</h1>
 
 <p align="center">
+  以文字为线，以选择为梭，以世界为布。<br>
   一款 2–4 人联机的自由行动叙事游戏。<br>
   每个人只看见自己掌握的那一面，所有选择最终汇入同一段时间线。
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-97583D?style=flat-square" alt="version">
+  <img src="https://img.shields.io/badge/version-1.1.0-97583D?style=flat-square" alt="version">
   <img src="https://img.shields.io/badge/platform-Android-27251F?style=flat-square" alt="Android">
   <img src="https://img.shields.io/badge/server-Node.js%2024-294033?style=flat-square" alt="Node.js">
   <img src="https://img.shields.io/badge/license-MIT-CFC1A8?style=flat-square" alt="MIT">
 </p>
 
 > 不是轮流读选项，而是几个人共同写出一段悬疑小说。
+
+## 品牌
+
+**万千故事，自此交织。**
+
+织叙（WeaveTale）是一款以多人共创为核心的自由文字冒险游戏。文字不仅是故事的载体，也是改变世界的力量：每位玩家都是独立的故事主角，通过自由表达、探索与互动，与其他玩家共同推动世界演进。没有唯一的故事主线，也没有必须抵达的结局。
+
+品牌核心理念：以文字为线，以选择为梭，以世界为布。核心价值：自由、共创、沉浸、未知、无限。品牌以新中式书卷美学与现代极简主义为视觉语言，主色为暖米白、宣纸黄、温润古金与浅琥珀色，图标以三根金色丝线交织成“命运织结”。完整品牌规范见 [docs/brand.md](./docs/brand.md)。
 
 ## 为什么特别
 
@@ -35,7 +44,9 @@
 
 - **剧本目录**：创建房间后由房主确认剧本，开场后锁定。
 - **个人命名**：每局自动生成两字副标题，玩家可以拥有只对自己显示的名字。
-- **逐幕档案**：查看当前幕、前幕、人物资料、已发现关系与线索。
+- **身份常驻**：对局与对局档案中始终显示你扮演的角色。
+- **完整档案**：随时回看剧情背景、登场人物、人物关系（渐进解锁）、物件小传与逐幕记录。
+- **品牌视觉**：新中式书卷暖调外壳与剧本独立氛围底图，图标为“命运织结”。
 - **对局管理**：长按已结束记录，可改名、导出 PDF、删除自己的记录。
 - **键盘友好**：表单和行动输入会随软键盘上移，并自动滚动到可见位置。
 - **服务端权威**：身份、材料持有权、私密事实和结局条件不会交给客户端判断。
@@ -65,7 +76,7 @@ $env:MOBILE_PROFILE = 'local'
 corepack pnpm dev:mobile
 ```
 
-本地默认账号为 `player01` 至 `player05`，密码见 `scripts/dev-accounts.mjs`。它们只用于本地开发。
+本地默认账号为 `player01` 至 `player10`，密码规则见 `scripts/dev-accounts.mjs`（`player01–player05` 为开发账号，`player06–player10` 为内测账号）。它们只用于本地开发与内测。
 
 ## 简洁部署
 

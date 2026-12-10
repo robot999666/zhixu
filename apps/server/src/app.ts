@@ -15,7 +15,7 @@ import type { V3Adjudicator, V3Narrator } from './story/v3-model.js';
 import { scriptCatalog } from './story/catalog.js';
 
 const maxConcurrentResolutions = 2;
-const clientVersion = '1.0.0';
+const clientVersion = '1.1.0';
 
 interface ServerOptions {
   databasePath: string;
@@ -133,7 +133,7 @@ export function buildServer(options: ServerOptions) {
     try {
       socket.data.digest = identify(socket.handshake.auth.token).digest;
       if (socket.handshake.auth.clientVersion !== clientVersion) {
-        next(Object.assign(new Error('请安装织叙 v1.0.0 后再进入对局。'), {
+        next(Object.assign(new Error('请更新到最新版织叙后再进入对局。'), {
           data: { code: 'CLIENT_UPDATE_REQUIRED' },
         }));
         return;
@@ -302,7 +302,7 @@ export function buildServer(options: ServerOptions) {
     api.addHook('preHandler', async (request) => {
       if (request.url.startsWith('/auth/')) return;
       if (request.headers['x-zhixu-client-version'] !== clientVersion) {
-        throw new GameError(426, 'CLIENT_UPDATE_REQUIRED', '请安装织叙 v1.0.0 后再继续。');
+        throw new GameError(426, 'CLIENT_UPDATE_REQUIRED', '请更新到最新版织叙后再继续。');
       }
     });
 
