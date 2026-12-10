@@ -1,5 +1,4 @@
 param(
-    [ValidateSet('local', 'release')][string]$Profile = 'local',
     [Parameter(Mandatory)][string]$ApiBaseUrl,
     [string]$AndroidSdk = $env:ANDROID_HOME,
     [string]$CMakeVersion = '3.31.6',
@@ -25,7 +24,6 @@ $env:ANDROID_HOME = $AndroidSdk
 $env:ANDROID_USER_HOME = $env:ANDROID_USER_HOME ?? (Join-Path $env:LOCALAPPDATA 'Android')
 $env:GRADLE_USER_HOME = $env:GRADLE_USER_HOME ?? (Join-Path $env:LOCALAPPDATA 'Gradle')
 $env:EXPO_NO_TELEMETRY = '1'
-$env:MOBILE_PROFILE = $Profile
 $env:EXPO_PUBLIC_API_BASE_URL = $ApiBaseUrl
 
 if (!(Test-Path -LiteralPath $apkSigner)) {
@@ -34,7 +32,7 @@ if (!(Test-Path -LiteralPath $apkSigner)) {
 if (!(Test-Path -LiteralPath (Join-Path $cmakeHome 'bin\ninja.exe'))) {
     throw "Install Android SDK CMake $CMakeVersion before building. Use Ninja 1.12 or later for Windows long paths."
 }
-if ($Profile -eq 'release' -and ([uri]$ApiBaseUrl).Scheme -ne 'https') {
+if (([uri]$ApiBaseUrl).Scheme -ne 'https') {
     throw 'Release APKs require an HTTPS API origin.'
 }
 
@@ -42,8 +40,8 @@ New-Item -ItemType Directory -Force -Path $SigningDirectory | Out-Null
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 icacls.exe $SigningDirectory /inheritance:r /grant:r "*$($sid):(OI)(CI)F" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Failed to restrict signing directory permissions.' }
-$keystore = Join-Path $SigningDirectory "zhixu-$Profile.p12"
-$passwordFile = Join-Path $SigningDirectory "zhixu-$Profile.password"
+$keystore = Join-Path $SigningDirectory "zhixu-release.p12"
+$passwordFile = Join-Path $SigningDirectory "zhixu-release.password"
 $keytool = Join-Path $env:JAVA_HOME 'bin\keytool.exe'
 
 if (!(Test-Path -LiteralPath $passwordFile) -and (Test-Path -LiteralPath $keystore)) {
@@ -79,7 +77,7 @@ try {
     $unsigned = Join-Path $mobile 'android\app\build\outputs\apk\release\app-release.apk'
     $artifacts = Join-Path $repo 'artifacts'
     New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
-    $name = if ($OutputFile) { $OutputFile } else { "zhixu-$Profile.apk" }
+    $name = if ($OutputFile) { $OutputFile } else { 'zhixu-release.apk' }
     $output = Join-Path $artifacts $name
     & $apkSigner sign --ks $keystore --ks-key-alias zhixu --ks-pass env:ZHIXU_SIGNING_PASS --out $output $unsigned
     if ($LASTEXITCODE -ne 0) { throw 'APK signing failed.' }

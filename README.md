@@ -72,7 +72,7 @@ corepack pnpm dev:server
 终端二，启动移动端：
 
 ```powershell
-$env:MOBILE_PROFILE = 'local'
+$env:EXPO_PUBLIC_API_BASE_URL = 'https://你的地址:9443'
 corepack pnpm dev:mobile
 ```
 
@@ -103,8 +103,7 @@ docker run -d --name zhixu \
 
 ```powershell
 $env:ZHIXU_SIGNING_DIR = 'D:\environment\tools\zhixu-signing'
-.\scripts\build-android.ps1 -Profile release `
-  -ApiBaseUrl 'https://你的域名:9443' `
+.\scripts\build-android.ps1 -ApiBaseUrl 'https://你的域名:9443' `
   -OutputFile 'zhixu-release.apk'
 ```
 

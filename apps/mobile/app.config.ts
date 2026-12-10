@@ -1,25 +1,24 @@
 import type { ExpoConfig } from 'expo/config';
 
-const local = process.env.MOBILE_PROFILE === 'local';
-const configuredEndpoint = process.env.EXPO_PUBLIC_API_BASE_URL ?? (local ? 'http://10.0.2.2:3000' : undefined);
+const configuredEndpoint = process.env.EXPO_PUBLIC_API_BASE_URL;
 if (!configuredEndpoint) {
   throw new Error('EXPO_PUBLIC_API_BASE_URL is required for public builds.');
 }
 const endpoint = new URL(configuredEndpoint);
 
-if (!['https:', ...(local ? ['http:'] : [])].includes(endpoint.protocol)
+if (endpoint.protocol !== 'https:'
   || endpoint.username || endpoint.password || endpoint.pathname !== '/' || endpoint.search || endpoint.hash) {
-  throw new Error('EXPO_PUBLIC_API_BASE_URL must be a server origin using HTTPS (HTTP is allowed for the local build).');
+  throw new Error('EXPO_PUBLIC_API_BASE_URL must be an HTTPS server origin.');
 }
 
 const config: ExpoConfig = {
-  name: local ? '织叙 · 内测' : '织叙',
+  name: '织叙',
   slug: 'zhixu',
   version: '1.1.1',
   orientation: 'portrait',
   icon: './assets/icon.png',
-  android: { package: `org.midnightarchive.playtest${local ? '.local' : ''}`, versionCode: 7, softwareKeyboardLayoutMode: 'resize' },
-  plugins: ['expo-secure-store', ...(local ? ['./plugins/with-local-http.cjs'] : [])],
+  android: { package: 'org.midnightarchive.playtest', versionCode: 7, softwareKeyboardLayoutMode: 'resize' },
+  plugins: ['expo-secure-store'],
   extra: { apiBaseUrl: endpoint.origin },
 };
 
