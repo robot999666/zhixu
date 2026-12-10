@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.1.0-97583D?style=flat-square" alt="version">
+  <img src="https://img.shields.io/badge/version-1.1.1-97583D?style=flat-square" alt="version">
   <img src="https://img.shields.io/badge/platform-Android-27251F?style=flat-square" alt="Android">
   <img src="https://img.shields.io/badge/server-Node.js%2024-294033?style=flat-square" alt="Node.js">
   <img src="https://img.shields.io/badge/license-MIT-CFC1A8?style=flat-square" alt="MIT">
@@ -80,7 +80,7 @@ corepack pnpm dev:mobile
 
 ## 简洁部署
 
-1. 创建五个测试账号配置，并把服务端环境变量写入 `.env`。未接模型时使用 `GAME_MODE=mock` 即可完整体验。
+1. 创建最多十个测试账号配置，并把服务端环境变量写入 `.env`。未接模型时使用 `GAME_MODE=mock` 即可完整体验。
 2. 构建服务端镜像：
 
 ```bash
@@ -99,12 +99,13 @@ docker run -d --name zhixu \
   zhixu:local
 ```
 
-4. 构建 Android 客户端时设置可公开的服务地址：
+4. 构建 Android 客户端时设置可公开的服务地址。大陆云服务器上的域名若尚未完成备案，应使用防火墙已放行的非 80/443 HTTPS 端口：
 
-```bash
-export MOBILE_PROFILE=local
-export EXPO_PUBLIC_API_BASE_URL=http://你的地址:3000
-corepack pnpm --dir apps/mobile exec expo run:android
+```powershell
+$env:ZHIXU_SIGNING_DIR = 'D:\environment\tools\zhixu-signing'
+.\scripts\build-android.ps1 -Profile release `
+  -ApiBaseUrl 'https://你的域名:9443' `
+  -OutputFile 'zhixu-release.apk'
 ```
 
 生产构建必须显式设置 `EXPO_PUBLIC_API_BASE_URL`；仓库不包含真实服务器、生产密钥或预编译安装包。模型网关是可选项，任何兼容 Chat Completions 结构的服务均可接入，详见 `.env.example`。
