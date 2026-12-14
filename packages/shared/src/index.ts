@@ -36,7 +36,7 @@ export const scriptThemeSchema = z.object({
 export const scriptSummarySchema = z.object({
   id: z.string(), version: z.number().int(), title: z.string(), defaultSubtitle: z.string(),
   description: z.string(), minPlayers: z.number().int(), maxPlayers: z.number().int(),
-  acts: z.number().int(), minutesPerAct: z.number().int(), theme: scriptThemeSchema,
+  acts: z.number().int(), minutesPerAct: z.number().int(), genre:z.string().optional(), duration:z.string().optional(), theme: scriptThemeSchema,
 });
 export const scriptsResponseSchema = z.object({ scripts: z.array(scriptSummarySchema) });
 export const clueSchema = z.object({ id: z.string(), title: z.string(), text: z.string() });

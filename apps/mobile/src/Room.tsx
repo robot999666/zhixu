@@ -142,6 +142,8 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
   room: RoomSnapshot; busy: boolean; scripts: ScriptSummary[]; onScript: (id: string) => void;
   onRole: (id: string) => void; onStart: () => void; onLeave: () => void; error: string;
 }) {
+  const [switching, setSwitching] = useState(false);
+  const selected = scripts.find(x => x.id === room.scriptId);
   const [copied, setCopied] = useState(false);
   const [inviteError, setInviteError] = useState('');
   const host = room.hostId === room.viewerId;
@@ -156,9 +158,10 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
       <Banner message={error || inviteError} />
       <View style={look.intro}>
         <Meta color={colors.gold}>{room.players.length} / {room.capacity} 人在房间</Meta>
-        <Title>{room.displayTitle}</Title>
+        <Title>{room.scriptSelected ? room.displayTitle : "选择今晚的故事"}</Title>
         <Body muted>{status}</Body>
-        {room.scriptSelected && <Meta color={colors.gold}>六幕 · 每幕约 5 分钟 · 自由行动</Meta>}
+        {room.scriptSelected && <Meta color={colors.gold}>{selected?.acts} 幕 · {selected?.duration} · 自由行动</Meta>}
+        {room.scriptSelected && host && <Button label={switching ? '取消换本' : '更换剧本'} disabled={busy} onPress={() => setSwitching(!switching)} />}
       </View>
       <Surface style={look.invite}>
         <View style={styles.between}>
@@ -183,22 +186,23 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
         </View>
         <Seats room={room} />
       </Surface>
-      {!room.scriptSelected && <>
+      {(!room.scriptSelected || switching) && <>
         <SectionTitle>选择剧本</SectionTitle>
         <Surface>
-          {scripts.map((script) => <View key={script.id} style={look.scriptChoice}>
+          {scripts.map((script) => <View key={script.id} style={[look.scriptChoice,{backgroundColor:script.theme.panel,borderLeftWidth:3,borderColor:script.theme.accent,padding:16,borderRadius:12,marginVertical:6}]}>
             <View style={styles.flex}>
-              <Text style={look.itemTitle}>{script.title}</Text>
-              <Meta color={colors.gold}>{script.acts} 幕 · 每幕约 {script.minutesPerAct} 分钟 · {script.minPlayers}–{script.maxPlayers} 人</Meta>
-              <Body muted>{script.description}</Body>
-              <Meta color={colors.gold}>以文字为线，以选择为梭。</Meta>
+              <Meta color={script.theme.accent}>{script.genre}</Meta>
+              <Text style={[look.itemTitle,{color:script.theme.text,fontSize:19,lineHeight:28}]}>{script.title}</Text>
+              <Meta color={script.theme.accent}>{script.acts} 幕 · {script.duration} · {script.minPlayers}–{script.maxPlayers} 人</Meta>
+              <Text style={{color:script.theme.text,lineHeight:23}}>{script.description}</Text>
+              {switching && <Meta color={script.theme.accent}>换本后，所有人需要重新选角。</Meta>}
             </View>
-            {host && <Button label="确认此剧本" disabled={busy} onPress={() => onScript(script.id)} />}
+            {host && <Button label={switching ? '确认更换并清空选角' : '确认此剧本'} disabled={busy || (switching && room.scriptId===script.id)} onPress={() => {setSwitching(false); onScript(script.id);}} />}
           </View>)}
           {!host && <Body muted>等待房主确认剧本。确认后这里会出现可选角色。</Body>}
         </Surface>
       </>}
-      {room.scriptSelected && <>
+      {room.scriptSelected && !switching && <>
         <SectionTitle>选择角色</SectionTitle>
         <View style={look.roleList}>
           {room.roles.map((role) => {
@@ -229,7 +233,7 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
         </Pressable>
       </View>
       {host ? <View style={styles.flex}>
-        <Button label={ready ? '开始游戏' : status} onPress={onStart} disabled={!ready}
+        <Button label={ready ? '开始游戏' : status} onPress={onStart} disabled={!ready || switching}
           icon={ready ? ArrowRight : undefined} busy={busy && ready} />
       </View> : <Meta color={colors.muted}>{ready ? '等待房主开局' : status}</Meta>}
     </View>
@@ -286,14 +290,14 @@ export function RoomScreen({ roomId, onBack, onRecap }: { roomId: string; onBack
   }
 
   return <Page>
-    <Header title={value?.displayTitle ?? '房间'} onBack={onBack}
+    <Header title={value?.scriptSelected ? value.displayTitle : '选择剧本'} onBack={onBack}
       right={value?.phase !== 'ENDED' ? <View style={styles.row} accessibilityLabel={room.live ? '实时连线' : '定时同步'}>
         <Radio size={16} color={room.live ? colors.green : colors.dim} strokeWidth={1.9} />
       </View> : undefined} />
     {!value ? room.query.isPending ? <Loading message="正在同步房间" />
       : <View style={look.page}><Banner message={message(error)} retry={() => void room.query.refetch()} /></View>
       : value.phase === 'WAITING' ? <WaitingRoom room={value} busy={busy} scripts={scripts.data?.scripts ?? []}
-        error={error ? message(error) : ''}
+        error={error ? message(error) : scripts.error ? '剧本目录加载失败，请返回房间重试。' : ''}
         onScript={(scriptId) => room.command.mutate({ route: 'script', body: { scriptId } })}
         onRole={(roleId) => room.command.mutate({ route: 'role', body: { roleId } })}
         onStart={() => room.command.mutate({ route: 'start', body: {} })} onLeave={confirmLeave} />
@@ -326,7 +330,7 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
         setExportError('');
         void exportRecapPdf(recap).catch((cause) => setExportError(message(cause)));
       }} />} />
-    {recap ? <ImageBackground source={archiveScene} resizeMode="cover" style={styles.flex}>
+    {recap ? <ImageBackground source={recap.scriptId==='midnight-archive'?archiveScene:undefined} resizeMode="cover" style={[styles.flex,{backgroundColor:recap.scriptId==='reunion'?'#33251e':'#102830'}]}>
       <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
         colors={['rgba(245,239,227,0.90)', 'rgba(245,239,227,0.96)', 'rgba(245,239,227,0.99)']} locations={[0, 0.5, 1]} />
       <ScrollView contentContainerStyle={look.page}
@@ -337,14 +341,14 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
           return me?.roleName ? <Meta color={colors.gold}>你扮演：{me.roleName} · {me.publicProfile}</Meta> : null;
         })()}
         <Surface style={look.outcome}>
-          <Meta color={colors.gold}>{recap.displayTitle} · {recap.turns.length} 幕</Meta>
+          <Meta color={colors.gold}>{recap.displayTitle} · {recap.turns.length} 次行动</Meta>
           <Title>{recap.ending.title}</Title><Body>{recap.ending.text}</Body>
         </Surface>
         <Banner message={exportError} />
         <Segment options={recapTabs} value={tab} onChange={setTab} />
       {tab === 'story' && recap.turns.map((event) => <StoryEvent key={event.turn} event={event} />)}
       {tab === 'actions' && recap.actions.map((actions, index) => <Surface key={index}>
-        <Meta color={colors.gold}>第 {index + 1} 幕 · {recap.turns[index]?.scene}</Meta>
+        <Meta color={colors.gold}>第 {index + 1} 次行动 · {recap.turns[index]?.scene}</Meta>
         {actions.map((action) => <View key={action.userId} style={look.sharedAction}>
           <View style={styles.between}>
             <Text style={look.itemTitle}>{action.roleName ?? action.userName}</Text>
@@ -371,7 +375,7 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
         event.ownAction || event.ownFeedback || event.ownResult || event.ownClues.length)
         && <Body muted>这局没有可回顾的个人行动。</Body>}
       {tab === 'truth' && <>
-        <ImageBackground source={archiveTruth} resizeMode="cover" style={look.truthBanner}>
+        <ImageBackground source={recap.scriptId==='midnight-archive'?archiveTruth:undefined} resizeMode="cover" style={[look.truthBanner,{backgroundColor:recap.scriptId==='reunion'?'#885136':'#226674'}]}>
           <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
             colors={['rgba(14,21,18,0.62)', 'rgba(14,21,18,0.82)']} />
           <View style={look.truthBannerInner}>

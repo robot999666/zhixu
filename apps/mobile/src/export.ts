@@ -19,14 +19,14 @@ function html(recap: Recap) {
   const actionSections = recap.turns.map((turn, index) => {
     const actions = recap.actions[index] ?? [];
     return `<section class="act">
-      <p class="kicker">第 ${turn.turn} 幕 · ${escapeHtml(turn.scene)}</p>
+      <p class="kicker">第 ${turn.turn} 轮行动 · ${escapeHtml(turn.scene)}</p>
       <div class="rule"></div>
       ${paragraph(turn.text)}
-      <h3>这一幕的公开行动</h3>
+      <h3>这一轮的公开行动</h3>
       ${actions.length ? actions.map((action) => `<div class="action">
         <strong>${escapeHtml(action.roleName ?? action.userName)}</strong>
         <span>${escapeHtml(action.action)}</span>
-      </div>`).join('') : '<p class="muted">这一幕没有留下行动。</p>'}
+      </div>`).join('') : '<p class="muted">这一轮没有留下行动。</p>'}
     </section>`;
   }).join('');
   const personal = recap.turns.map((turn) => {
@@ -36,7 +36,7 @@ function html(recap: Recap) {
         ? `<p><strong>行动结果</strong><br>${escapeHtml(turn.ownResult?.text ?? turn.ownFeedback?.text ?? '')}</p>` : '',
       ...turn.ownClues.map((clue) => `<p><strong>${escapeHtml(clue.title)}</strong><br>${escapeHtml(clue.text)}</p>`),
     ].filter(Boolean).join('');
-    return own ? `<div class="personal"><p class="kicker">第 ${turn.turn} 幕 · ${escapeHtml(turn.scene)}</p>${own}</div>` : '';
+    return own ? `<div class="personal"><p class="kicker">第 ${turn.turn} 轮行动 · ${escapeHtml(turn.scene)}</p>${own}</div>` : '';
   }).filter(Boolean).join('');
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
     @page { size: A4; margin: 18mm 17mm 20mm; }
@@ -68,7 +68,7 @@ function html(recap: Recap) {
     <section class="cover">
       <div><div class="brand">织 叙</div><p style="margin-top:28mm;color:#d9bd86;letter-spacing:2px">个人对局档案</p>
       <h1>${displayTitle}</h1>
-      <p class="meta">${new Date().toLocaleDateString('zh-CN')} · ${recap.turns.length} 幕<br>结局：${endingTitle}</p></div>
+      <p class="meta">${new Date().toLocaleDateString('zh-CN')} · ${recap.turns.length} 轮行动<br>结局：${endingTitle}</p></div>
       <div class="stamp">已阅</div>
     </section>
     <main class="body">

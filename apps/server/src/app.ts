@@ -14,9 +14,11 @@ import type { Agent, CritiqueReport } from './story/index.js';
 import { scriptCatalog } from './story/catalog.js';
 
 const maxConcurrentResolutions = 2;
-const clientVersion = '1.1.0';
+const clientVersion = '1.2.0';
+const legacyVersion = '1.1.0';
 
 interface ServerOptions {
+  modelOptions?: import('./story/model.js').ModelResolverOptions;
   databasePath: string;
   accounts: Account[];
   mode: 'mock' | 'llm';
@@ -77,7 +79,7 @@ export function buildServer(options: ServerOptions) {
   const turnMs = (options.turnSeconds ?? 90) * 1000;
   const resolveMs = (options.resolveSeconds ?? 45) * 1000;
   const workflow: Workflow = buildWorkflow({
-    resolveModel: options.resolveModel,
+    modelOptions: options.modelOptions, resolveModel: options.resolveModel,
     interpretV2: options.interpretV2,
     narrateV2: options.narrateV2,
     adjudicateV3: options.adjudicateV3,
@@ -139,8 +141,9 @@ export function buildServer(options: ServerOptions) {
 
   io.use((socket, next) => {
     try {
+      socket.data.multi = socket.handshake.auth.clientVersion === clientVersion;
       socket.data.digest = identify(socket.handshake.auth.token).digest;
-      if (socket.handshake.auth.clientVersion !== clientVersion) {
+      if (![legacyVersion,clientVersion].includes(socket.handshake.auth.clientVersion)) {
         next(Object.assign(new Error('请更新到最新版织叙后再进入对局。'), {
           data: { code: 'CLIENT_UPDATE_REQUIRED' },
         }));
@@ -161,6 +164,7 @@ export function buildServer(options: ServerOptions) {
         if (!userId) throw unauthorized();
         if (!subscriptionLimits.take(userId, now(), 40)) throw limited();
         const { roomId } = parse(roomIdSchema, raw);
+        if(!socket.data.multi && store.isNewRoom(roomId))throw new GameError(426,'CLIENT_UPDATE_REQUIRED','请升级后加入新剧本。');
         if (!store.isMember(roomId, userId)) throw new GameError(404, 'ROOM_NOT_FOUND', '找不到该房间。');
         for (const current of socket.rooms) {
           if (current.startsWith('room:') && current !== channel(roomId)) await socket.leave(current);
@@ -272,7 +276,12 @@ export function buildServer(options: ServerOptions) {
     api.addHook('onRequest', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); });
     api.addHook('preHandler', async (request) => {
       if (request.url.startsWith('/auth/')) return;
-      if (request.headers['x-zhixu-client-version'] !== clientVersion) {
+      const version=request.headers['x-zhixu-client-version'];
+      if(version===legacyVersion){
+        const id=(request.params as {id?:string})?.id;
+        if(!id || !store.isNewRoom(id))return;
+      }
+      if (version !== clientVersion) {
         throw new GameError(426, 'CLIENT_UPDATE_REQUIRED', '请更新到最新版织叙后再继续。');
       }
     });
@@ -303,7 +312,7 @@ export function buildServer(options: ServerOptions) {
     });
 
     api.get('/rooms', async (request) => ({ rooms: store.listRooms(authenticated(request).account.id) }));
-    api.get('/scripts', async () => ({ scripts: scriptCatalog }));
+    api.get('/scripts', async (request) => ({ scripts: request.headers['x-zhixu-client-version']===clientVersion?scriptCatalog:scriptCatalog.slice(0,1) }));
 
     api.post('/rooms', async (request, reply) => {
       const { account } = authenticated(request);
@@ -316,6 +325,7 @@ export function buildServer(options: ServerOptions) {
       const { account } = authenticated(request);
       const roomId = requestRoomId(request);
       const { scriptId } = parse(selectScriptSchema, request.body);
+      if(request.headers['x-zhixu-client-version']!==clientVersion && scriptId!==scriptCatalog[0].id)throw new GameError(426,'CLIENT_UPDATE_REQUIRED','请升级后选择新剧本。');
       if (store.selectScript(roomId, account.id, scriptId, now())) notify(roomId);
       return store.snapshot(roomId, account.id, now());
     });
@@ -324,7 +334,7 @@ export function buildServer(options: ServerOptions) {
       const { account } = authenticated(request);
       const { code } = parse(joinRoomSchema, request.body);
       if (!joinLimits.take(account.id, now(), 24)) throw limited();
-      const { roomId, changed } = store.join(code, account, now());
+      const { roomId, changed } = store.join(code, account, now(), request.headers['x-zhixu-client-version']===clientVersion);
       if (changed) notify(roomId);
       return store.snapshot(roomId, account.id, now());
     });
@@ -396,7 +406,7 @@ export function buildServer(options: ServerOptions) {
     api.get('/rooms/:id/acts/:act', async (request) => {
       const roomId = requestRoomId(request);
       const act = Number((request.params as { act?: string }).act);
-      if (!Number.isInteger(act) || act < 1 || act > 6) throw new GameError(400, 'ACT_INVALID', '幕数无效。');
+      if (!Number.isInteger(act) || act < 1 || act > (store.isNewRoom(roomId)?16:6)) throw new GameError(400, 'ACT_INVALID', '幕数无效。');
       const value = store.acts(roomId, authenticated(request).account.id).find((entry) => entry.act === act);
       if (!value) throw new GameError(404, 'ACT_NOT_FOUND', '这一幕还没有留下记录。');
       return value;

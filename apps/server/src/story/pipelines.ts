@@ -1,3 +1,4 @@
+import { chapterPipeline } from './chapter-pipeline.js';
 import { Workflow } from './workflow.js';
 import { createV1Pipeline } from './pipeline-v1.js';
 import { createV2Pipeline } from './pipeline-v2.js';
@@ -10,6 +11,7 @@ import type { V3Adjudicator, V3Narrator, V3Ruling } from './v3-model.js';
 import type { EngineInput } from './rules.js';
 
 export interface PipelineDeps {
+  modelOptions?: import('./model.js').ModelResolverOptions;
   resolveModel?: ModelResolver;
   interpretV2?: V2Interpreter;
   narrateV2?: V2PublicNarrator;
@@ -20,6 +22,8 @@ export interface PipelineDeps {
 
 export function buildWorkflow(deps: PipelineDeps): Workflow {
   return new Workflow()
+    .register(chapterPipeline('line-two',deps.modelOptions))
+    .register(chapterPipeline('reunion',deps.modelOptions))
     .register(createV1Pipeline(deps.resolveModel))
     .register(createV2Pipeline(deps.interpretV2, deps.narrateV2))
     .register(deps.critic

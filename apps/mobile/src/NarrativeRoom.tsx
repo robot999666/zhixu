@@ -172,6 +172,14 @@ export function NarrativeRoom({
   const earlier = room.history.slice(0, -1);
   const [showEarlier, setShowEarlier] = useState(false);
   const narrative = room.v3;
+  const train = room.scriptId === 'line-two';
+  const stops = ['● ━━ ○ ━━ ○','○ ━━ ● ━━ ○','○ ━━ ○ ━━ ●'][(room.turn-1)%3];
+  useEffect(() => {
+    if (room.turn > 1) feed.current?.scrollTo({y:0,animated:false});
+  }, [room.turn]);
+  const chapter = train || room.scriptId === 'reunion';
+  const accent = train ? '#91E5EF' : '#F5C18F';
+  const palette = chapter ? {...colors,canvas:train?'#0C1B23':'#231A15',panel:train?'#112D36':'#35251B',accent,gold:accent} : colors;
   const archivedAct = useQuery({
     queryKey: ['act', auth.session?.userId, room.id, selectedAct],
     queryFn: ({ signal }) => auth.request(`/rooms/${room.id}/acts/${selectedAct}`, actArchiveSchema, undefined, signal),
@@ -231,11 +239,15 @@ export function NarrativeRoom({
       void sendAction.mutateAsync({ text, confirmed }).then(() => clear()).catch(() => undefined)
         .finally(() => { locked.current = false; });
     };
-    if (!actionNeedsConfirmation(text)) {
+    if (chapter ? !/刷票|离场|坦白|承认|拨动|公开/.test(text) : !actionNeedsConfirmation(text)) {
       send();
       return;
     }
-    Alert.alert('这件事会留下代价', '有些材料、记录或身份一旦处理，就不能简单恢复。确定要这样做吗？', [
+    if (Platform.OS === 'web') {
+      if (window.confirm('这次选择可能公开秘密或改变结局。确定要这样做吗？')) send(true);
+      return;
+    }
+    Alert.alert('这件事会留下代价', '这次选择可能公开秘密或改变结局。确定要这样做吗？', [
       { text: '再想想', style: 'cancel' },
       { text: '确定执行', style: 'destructive', onPress: () => send(true) },
     ]);
@@ -259,7 +271,7 @@ export function NarrativeRoom({
     destroy: '销毁那份敏感材料',
   }[narrative.decision] : null;
 
-  return <ThemeProvider value={colors}>
+  return <ThemeProvider value={palette}>
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={n.sceneBar}>
         <View style={n.sceneTop}>
@@ -282,14 +294,14 @@ export function NarrativeRoom({
         </View>
       </View>
 
-      <ImageBackground source={archiveScene} resizeMode="cover" style={styles.flex} imageStyle={n.feedBackdropImage}>
+      <ImageBackground source={chapter ? undefined : archiveScene} resizeMode="cover" style={styles.flex} imageStyle={n.feedBackdropImage}>
         <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
-          colors={['rgba(14,21,18,0.80)', 'rgba(14,21,18,0.93)', 'rgba(14,21,18,0.98)']} locations={[0, 0.55, 1]} />
+          colors={train ? [(narrative?.act??1)>2?'#15333C':'#214651','#102830','#081319'] : chapter ? ['#563926','#302016','#1C1511'] : ['rgba(14,21,18,0.80)', 'rgba(14,21,18,0.93)', 'rgba(14,21,18,0.98)']} locations={[0, 0.55, 1]} />
         <ScrollView ref={feed} contentContainerStyle={n.feed} keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets>
           <Banner message={error} retry={retry} />
           {!room.history.length && <View style={n.opening}>
-            <Meta color={colors.gold}>织叙 · 午夜档案室</Meta>
+            <Meta color={colors.gold}>织叙 · {room.scriptTitle}</Meta>
             <Text style={n.openingTitle}>{room.displayTitle}</Text>
             {room.scene.description.split(/\n{2,}/u).map((paragraph, index) =>
               <Text key={index} selectable style={n.openingText}>{paragraph}</Text>)}
@@ -297,20 +309,30 @@ export function NarrativeRoom({
 
           {earlier.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: showEarlier }}
             onPress={() => setShowEarlier(!showEarlier)} style={n.earlierToggle}>
-            <Text style={n.earlierLabel}>{showEarlier ? '收起前情' : `回看前 ${earlier.length} 幕`}</Text>
+            <Text style={n.earlierLabel}>{showEarlier ? '收起前情' : `回看前 ${earlier.length} 次行动`}</Text>
             <ChevronDown size={17} color={colors.dim} style={{ transform: [{ rotate: showEarlier ? '180deg' : '0deg' }] }} />
           </Pressable>}
           {showEarlier && earlier.map((event) => <StoryTurn key={event.turn} event={event} latest={false} />)}
           {latest && <StoryTurn event={latest} latest />}
 
-          {submitted && !latest?.ownAction && <View style={n.waitingNote}>
+          {chapter && narrative && !room.outcome && <View style={{gap:9,paddingVertical:14}}>
+            <Text style={{color:accent,fontSize:16,fontWeight:'700'}}>{train?stops+'   ':'✉   '}{room.scene.title}</Text>
+            {narrative.objectives.map(x=><Text key={x} style={{color:colors.text,lineHeight:22}}>{x}</Text>)}
+            {!room.history.length && <Text style={{color:accent,lineHeight:22}}>仅你知道 · {narrative.role.secret} {narrative.role.goal}</Text>}
+            <Text style={{color:colors.muted,lineHeight:21}}>{narrative.openQuestions[0]}</Text>
+            {canWrite && <><Meta color={accent}>轻触填入，可修改或自由写下一件事</Meta>
+              {[...new Set(room.scene.hints)].map(x=><Pressable accessibilityRole="button" key={x} onPress={()=>update(x)}
+                style={{padding:12,borderWidth:1,borderRadius:12,borderColor:palette.accent}}>
+                <Text style={{color:accent,fontSize:15}}>{x}</Text></Pressable>)}</>}
+          </View>}
+          {submitted && !ended && (chapter || !latest?.ownAction) && <View style={n.waitingNote}>
             <Text style={n.waitingKicker}>你已经写下了</Text>
             <Text style={n.waitingText}>{submitted}</Text>
             <Text style={n.waitingMeta}>{resolving ? '现在轮到现场回应。' : `还有 ${awaiting.length} 位玩家在写。`}</Text>
           </View>}
 
           {room.outcome && <View style={n.ending}>
-            <Meta color={colors.gold}>天亮之前</Meta>
+            <Meta color={colors.gold}>{room.scriptTitle} · 尾声</Meta>
             <Text style={n.openingTitle}>{room.outcome.title}</Text>
             {room.outcome.text.split(/\n{2,}/u).map((paragraph, index) =>
               <Text key={index} selectable style={n.openingText}>{paragraph}</Text>)}
@@ -429,7 +451,7 @@ export function NarrativeRoom({
           <View style={n.rule} />
           <Meta color={colors.gold}>你想守住的事</Meta><Body>{narrative?.role.goal ?? room.roleBrief?.goal}</Body>
           {!!narrative?.role.secret && <><View style={n.rule} /><Meta color={colors.gold}>只有你知道</Meta><Body>{narrative.role.secret}</Body></>}
-          {!!narrative?.role.specialty && <><View style={n.rule} /><Meta color={colors.gold}>你擅长</Meta><Body>{narrative.role.specialty}</Body></>}
+          {!!narrative?.role.specialty && <><View style={n.rule} /><Meta color={colors.gold}>{chapter?'你的身份':'你擅长'}</Meta><Body>{narrative.role.specialty}</Body></>}
           {!!decisionLabel && <><View style={n.rule} /><Meta color={colors.gold}>你现在的决定</Meta><Body>{decisionLabel}</Body></>}
         </Surface>
         <SectionTitle>你认识的人</SectionTitle>
@@ -461,7 +483,7 @@ export function NarrativeRoom({
           <SectionTitle>回看之前每一幕</SectionTitle>
           {room.history.length ? room.history.map((event) => <Pressable key={event.turn} accessibilityRole="button"
             onPress={() => setSelectedAct(event.turn)} style={({ pressed }) => [n.personRow, pressed && styles.pressed]}>
-            <View style={styles.flex}><Text style={n.recordTitle}>第 {event.turn} 幕 · {event.scene}</Text>
+            <View style={styles.flex}><Text style={n.recordTitle}>第 {event.turn} 次行动 · {event.scene}</Text>
               <Meta>{event.text.slice(0, 42)}…</Meta></View><ChevronRight size={17} color={colors.dim} />
           </Pressable>) : <Body muted>第一幕还没有结束。</Body>}
         </>}
@@ -472,7 +494,7 @@ export function NarrativeRoom({
           {archivedAct.isPending ? <ActivityIndicator color={colors.gold} />
             : archivedAct.data ? <>
               <Surface>
-                <Meta color={colors.gold}>第 {archivedAct.data.act} 幕 · {archivedAct.data.timeLabel}</Meta>
+                <Meta color={colors.gold}>第 {archivedAct.data.act} 次行动 · {archivedAct.data.timeLabel}</Meta>
                 <SectionTitle>{archivedAct.data.scene}</SectionTitle>
                 <Meta>{archivedAct.data.locationName}</Meta>
                 {archivedAct.data.publicText.split(/\n{2,}/u).map((part) => <Body key={part}>{part}</Body>)}

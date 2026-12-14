@@ -14,10 +14,10 @@ if (endpoint.protocol !== 'https:'
 const config: ExpoConfig = {
   name: '织叙',
   slug: 'zhixu',
-  version: '1.1.1',
+  version: '1.2.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
-  android: { package: 'org.midnightarchive.playtest', versionCode: 7, softwareKeyboardLayoutMode: 'resize' },
+  android: { package: 'org.midnightarchive.playtest', versionCode: 8, softwareKeyboardLayoutMode: 'resize' },
   plugins: ['expo-secure-store'],
   extra: { apiBaseUrl: endpoint.origin },
 };

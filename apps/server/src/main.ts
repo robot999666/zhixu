@@ -135,7 +135,7 @@ async function main() {
     mode, accounts: readAccounts(required('ACCOUNTS_FILE')),
     databasePath: process.env.DATABASE_PATH ?? './data/game.sqlite3',
     turnSeconds, trustProxy: proxy === 'true', logger: true, webOrigins,
-    resolveModel, interpretV2, narrateV2, adjudicateV3, narrateV3, critic,
+    modelOptions, resolveModel, interpretV2, narrateV2, adjudicateV3, narrateV3, critic,
   });
   try {
     await app.listen({ host, port });

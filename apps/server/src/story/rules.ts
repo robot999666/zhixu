@@ -15,6 +15,7 @@ export interface StoryState {
   countedContributions: string[];
   v2?: V2State;
   v3?: V3State;
+  chapter?: import('./editions.js').Chapter;
 }
 
 export interface EngineInput {

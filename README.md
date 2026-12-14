@@ -11,13 +11,25 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.1.1-97583D?style=flat-square" alt="version">
+  <img src="https://img.shields.io/badge/version-1.2.0-97583D?style=flat-square" alt="version">
   <img src="https://img.shields.io/badge/platform-Android-27251F?style=flat-square" alt="Android">
   <img src="https://img.shields.io/badge/server-Node.js%2024-294033?style=flat-square" alt="Node.js">
   <img src="https://img.shields.io/badge/license-MIT-CFC1A8?style=flat-square" alt="MIT">
 </p>
 
 > 不是轮流读选项，而是几个人共同写出一段悬疑小说。
+
+## v1.2.0 · 今晚玩哪一部？
+
+[下载 Android 正式版（arm64）](https://github.com/robot999666/zhixu/releases/download/v1.2.0/zhixu-release-1.2.0.apk) · [版本说明](./docs/release-1.2.0.md)
+
+| 剧本 | 特色 | 预计时长 |
+| --- | --- | --- |
+| 午夜档案室 | 六幕悬疑，核实原件和证言 | 30 分钟 |
+| 循环的早高峰 2 号线 | 四轮怪谈，观察循环、试验规则、选择出口 | 30–40 分钟 |
+| 同学会 | 四幕群像，质疑证词、公开往事、决定是否和解 | 40–50 分钟 |
+
+三个剧本均支持 2–4 人。房主开场前可换本，换本会重置全员角色。两部新作每幕可以多次行动，轻触建议即可填入输入框，也可以完全自己写。调查结果默认只给本人，公开线索或承认秘密前请考虑后果。
 
 ## 品牌
 
@@ -117,7 +129,7 @@ apps/server     Fastify + SQLite 权威服务端
 packages/shared Zod 接口与共享类型
 ```
 
-服务端保存唯一剧本状态，并向不同玩家投影不同快照。行动可以走规则裁判，也可以接入支持结构化输出的语言模型；模型失败时由本地规则继续推进，不会让对局停在结算中。
+服务端按房间保存剧本标识和独立状态，并向不同玩家投影不同快照。行动可以走规则裁判，也可以接入支持结构化输出的语言模型；模型失败时由本地规则继续推进，不会让对局停在结算中。
 
 ## 开发检查
 
