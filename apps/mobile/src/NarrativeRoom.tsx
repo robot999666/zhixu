@@ -1,3 +1,5 @@
+import { LockKeyhole, UserRound } from 'lucide-react-native';
+import { amber, Motif, paletteFor, tapped, tick, Tour, WaitingBeat } from './StoryDesign';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, ImageBackground, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
@@ -88,11 +90,11 @@ function useNarrativeDraft(room: RoomSnapshot) {
     const timer = setTimeout(() => void privateStorage.set(narrativeDraftKey, JSON.stringify(draft)).catch(() => undefined), 250);
     return () => clearTimeout(timer);
   }, [draft]);
-  const update = (text: string, requestId = draft.requestId) => setDraft({
+  const update = (text: string, requestId = text===draft.text ? draft.requestId : undefined) => setDraft({
     roomId: room.id, turn: room.turn, text, ...(requestId ? { requestId } : {}),
   });
   return {
-    draft, update,
+    draft: draft.turn===room.turn && draft.roomId===room.id ? draft : {...draft, text:'',requestId:undefined}, update,
     clear: () => setDraft({ roomId: room.id, turn: room.turn, text: '' }),
   };
 }
@@ -178,8 +180,19 @@ export function NarrativeRoom({
     if (room.turn > 1) feed.current?.scrollTo({y:0,animated:false});
   }, [room.turn]);
   const chapter = train || room.scriptId === 'reunion';
-  const accent = train ? '#91E5EF' : '#F5C18F';
-  const palette = chapter ? {...colors,canvas:train?'#0C1B23':'#231A15',panel:train?'#112D36':'#35251B',accent,gold:accent} : colors;
+  const palette = paletteFor(room.scriptId);
+  const accent = palette.accent;
+  const [secretOpen, setSecretOpen] = useState(false);
+  const [inputHeight, setInputHeight] = useState(44);
+  const root = useRef<View>(null);
+  const profile = useRef<View>(null);
+  const clock = useRef<View>(null);
+  const discussion = useRef<View>(null);
+  const composer = useRef<View>(null);
+  const suggestions = room.scene.hints?.length ? room.scene.hints :
+    room.turn<=2 ? ['仔细检查柜门上的封条','翻查今晚的借阅凭条','询问同伴停电前看见了什么'] :
+    room.turn<=4 ? ['核对门禁记录的时间','寻找原册留下的痕迹','比对借阅凭条和复写页'] :
+    ['与同伴核对已有的证据','向窗口询问交接要求','整理材料，说明我的决定'];
   const archivedAct = useQuery({
     queryKey: ['act', auth.session?.userId, room.id, selectedAct],
     queryFn: ({ signal }) => auth.request(`/rooms/${room.id}/acts/${selectedAct}`, actArchiveSchema, undefined, signal),
@@ -203,7 +216,7 @@ export function NarrativeRoom({
 
   const sendAction = useMutation({
     mutationFn: async ({ text, confirmed }: { text: string; confirmed?: boolean }) => {
-      const requestId = draft.requestId ?? randomUUID();
+      const requestId = draft.turn===room.turn && draft.requestId ? draft.requestId : randomUUID();
       update(text, requestId);
       await auth.request('/rooms/' + room.id + '/action', actionResponseSchema, {
         turn: room.turn, requestId, text, confirmed,
@@ -263,7 +276,7 @@ export function NarrativeRoom({
   const place = narrative?.locationName ?? room.v3?.locationName ?? room.scene.title;
   const myPlayer = room.players.find(({ id }) => id === room.viewerId);
   const myRoleName = myPlayer?.roleId ? room.roles.find((role) => role.id === myPlayer.roleId)?.name ?? null : null;
-  const identityLabel = `你 · ${myPlayer?.name ?? '我的角色'}${myRoleName ? ` · ${myRoleName}` : ''}`;
+  const identityLabel = '我的档案 · '+(myRoleName ?? myPlayer?.name ?? '角色');
   const decisionLabel = narrative?.decision ? {
     publish: '公开完整记录与姓名',
     redacted: '公开事实，但隐去受保护身份',
@@ -272,16 +285,17 @@ export function NarrativeRoom({
   }[narrative.decision] : null;
 
   return <ThemeProvider value={palette}>
+    <View ref={root} collapsable={false} style={styles.flex}>
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <View style={n.sceneBar}>
+      <View style={[n.sceneBar,{backgroundColor:palette.canvas,borderBottomColor:palette.border}]}>
         <View style={n.sceneTop}>
-          <Pressable accessibilityRole="button" accessibilityLabel="查看我的档案"
-            onPress={() => { setRecordTab('now'); setSelectedAct(null); setSelectedPerson(null); setRecordsOpen(true); }}
+          <Pressable ref={profile} collapsable={false} accessibilityRole="button" accessibilityLabel={identityLabel}
+            onPress={() => { tick(); setRecordTab('now'); setSelectedAct(null); setSelectedPerson(null); setRecordsOpen(true); }}
             style={({ pressed }) => [n.identityChip, pressed && styles.pressed]}>
-            <NotebookText size={13} color={colors.gold} />
+            <UserRound size={16} color={amber} />
             <Text numberOfLines={1} style={n.identityText}>{identityLabel}</Text>
           </Pressable>
-          <View style={n.timer}>
+          <View ref={clock} collapsable={false} style={n.timer}>
             {resolving ? <ActivityIndicator size="small" color={colors.gold} /> : <Clock3 size={15} color={seconds < 30 ? colors.error : colors.dim} />}
             <Text style={[n.timerText, seconds < 30 && !resolving && { color: colors.error }]}>
               {ended ? '已结束' : resolving ? '结算中' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
@@ -292,17 +306,27 @@ export function NarrativeRoom({
           <Text style={[n.sceneKicker, chapter && {color:accent}]}>第 {narrative?.act ?? room.turn} 幕 · {time}</Text>
           <Text numberOfLines={1} style={n.scenePlace}>{place}</Text>
         </View>
+        {!!narrative && !ended && <Pressable accessibilityRole="button" accessibilityState={{expanded:secretOpen}}
+          onPress={()=>{tick();setSecretOpen(!secretOpen);}} style={({pressed})=>[n.secret,pressed&&tapped]}>
+          <View style={styles.row}>
+            <LockKeyhole size={13} color={amber}/>
+            <Text style={n.lockText}>仅你知道</Text>
+            <Text style={{flex:1,color:'#F4DDB4',fontSize:12}} numberOfLines={1}>{secretOpen?'隐藏任务':narrative.role.goal}</Text>
+            <ChevronDown size={14} color={amber} style={{transform:[{rotate:secretOpen?'180deg':'0deg'}]}}/>
+          </View>
+          {secretOpen && <Text style={n.secretDetail}>{narrative.role.secret}{'\n'}{narrative.role.goal}</Text>}
+        </Pressable>}
       </View>
 
       <ImageBackground source={chapter ? undefined : archiveScene} resizeMode="cover" style={styles.flex} imageStyle={n.feedBackdropImage}>
         <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
           colors={train ? [(narrative?.act??1)>2?'#15333C':'#214651','#102830','#081319'] : chapter ? ['#563926','#302016','#1C1511'] : ['rgba(14,21,18,0.80)', 'rgba(14,21,18,0.93)', 'rgba(14,21,18,0.98)']} locations={[0, 0.55, 1]} />
+        {chapter && <Motif id={room.scriptId}/>}
         <ScrollView ref={feed} contentContainerStyle={n.feed} keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets>
           <Banner message={error} retry={retry} />
           {!room.history.length && <View style={n.opening}>
-            <Meta color={colors.gold}>织叙 · {room.scriptTitle}</Meta>
-            <Text style={n.openingTitle}>{room.displayTitle}</Text>
+            {!chapter && <Text style={n.openingTitle}>{room.scene.title}</Text>}
             {room.scene.description.split(/\n{2,}/u).map((paragraph, index) =>
               <Text key={index} selectable style={n.openingText}>{paragraph}</Text>)}
           </View>}
@@ -318,12 +342,14 @@ export function NarrativeRoom({
           {chapter && narrative && !room.outcome && <View style={{gap:9,paddingVertical:14}}>
             <Text style={{color:accent,fontSize:16,fontWeight:'700'}}>{train?stops+'   ':'✉   '}{room.scene.title}</Text>
             {narrative.objectives.map(x=><Text key={x} style={{color:colors.text,lineHeight:22}}>{x}</Text>)}
-            {!room.history.length && <Text style={{color:accent,lineHeight:22}}>仅你知道 · {narrative.role.secret} {narrative.role.goal}</Text>}
             <Text style={{color:colors.muted,lineHeight:21}}>{narrative.openQuestions[0]}</Text>
-            {canWrite && <><Meta color={accent}>轻触填入，可修改或自由写下一件事</Meta>
-              {[...new Set(room.scene.hints)].map(x=><Pressable accessibilityRole="button" key={x} onPress={()=>update(x)}
-                style={{padding:12,borderWidth:1,borderRadius:12,borderColor:palette.accent}}>
-                <Text style={{color:accent,fontSize:15}}>{x}</Text></Pressable>)}</>}
+          </View>}
+          {canWrite && <View style={{gap:7}}>
+            <Meta color={accent}>轻触填入，也可以自己写</Meta>
+            {suggestions.map(x=><Pressable accessibilityRole="button" key={x} onPress={()=>{tick();update(x);}}
+              style={({pressed})=>[n.suggestion,{backgroundColor:palette.raised},pressed&&tapped]}>
+              <Text style={{color:accent,fontSize:15,lineHeight:22,flex:1}}>{x}</Text><ArrowUp size={15} color={accent} style={{transform:[{rotate:'45deg'}]}}/>
+            </Pressable>)}
           </View>}
           {submitted && !ended && (chapter || !latest?.ownAction) && <View style={n.waitingNote}>
             <Text style={n.waitingKicker}>你已经写下了</Text>
@@ -340,47 +366,43 @@ export function NarrativeRoom({
         </ScrollView>
       </ImageBackground>
 
-      <View style={n.bottom}>
-        <Pressable accessibilityRole="button" onPress={() => setCommentsOpen(true)}
+      <View style={[n.bottom,{backgroundColor:palette.canvas,borderTopColor:palette.border}]}>
+        <Pressable ref={discussion} collapsable={false} accessibilityRole="button" onPress={() => setCommentsOpen(true)}
           style={({ pressed }) => [n.commentDock, pressed && styles.pressed]}>
           <MessageCircle size={17} color={unread ? colors.gold : colors.dim} />
           <Text numberOfLines={1} style={n.commentDockText}>
-            {latestComment ? `${latestComment.userName}：${commentSummary(latestComment)}` : '大家说 · 和队友说一句'}
+            大家说{latestComment ? ' · '+latestComment.userName+'：'+commentSummary(latestComment) : ''}
           </Text>
+          {!ended && <Text style={{color:palette.accent,fontSize:12,fontVariant:['tabular-nums']}}>{collected}/{room.capacity} 人已写</Text>}
           {unread > 0 && <View style={n.unread}><Text style={n.unreadText}>{unread}</Text></View>}
           <ChevronRight size={16} color={colors.dim} />
         </Pressable>
 
         {ended ? <Button label="查看对局回顾" icon={BookOpen} onPress={onRecap} />
           : submitted || resolving ? <View style={n.quietStatus}>
-            {resolving ? <ActivityIndicator size="small" color={colors.gold} /> : <Clock3 size={17} color={colors.dim} />}
-            <Text style={n.quietStatusText}>{resolving ? '现场正在回应你们的行动' : `行动已写下 · ${collected} / ${room.capacity} 人`}</Text>
+            {resolving ? <WaitingBeat id={room.scriptId}/> : <Text style={n.quietStatusText}>行动已提交，等待其他玩家</Text>}
           </View>
-          : <View style={[n.composer, chapter && {backgroundColor:palette.panel}]}>
-            <TextInput value={draft.text} onChangeText={update} multiline maxLength={500} editable={canWrite}
-              placeholder="我想……" placeholderTextColor={colors.dim} selectionColor={colors.gold}
-              style={n.input} accessibilityLabel="写下本轮行动"
-              onFocus={() => setTimeout(() => feed.current?.scrollToEnd({ animated: true }), 120)} />
-            <View style={n.composerActions}>
-              <View style={n.tools}>
-                <IconButton icon={Users} label="查看档案" onPress={() => {
-                  setRecordTab('now');
-                  setSelectedAct(null);
-                  setSelectedPerson(null);
-                  setRecordsOpen(true);
-                }} />
-                <Meta>{collected} / {room.capacity} 人已写</Meta>
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="提交行动" disabled={!draft.text.trim() || sendAction.isPending}
-                onPress={submitAction} style={({ pressed }) => [n.send, (!draft.text.trim() || sendAction.isPending) && n.sendDisabled, pressed && styles.pressed]}>
-                {sendAction.isPending ? <ActivityIndicator size="small" color={colors.ink} />
-                  : <ArrowUp size={20} color={colors.ink} strokeWidth={2.4} />}
-              </Pressable>
+          : <View ref={composer} collapsable={false} style={[n.composer,{backgroundColor:palette.panel}]}>
+            <View style={{flex:1}}>
+              <Text accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden
+                style={[n.input,{position:'absolute',opacity:0,width:'100%'}]}
+                onLayout={({nativeEvent})=>setInputHeight(Math.min(112,Math.max(44,Math.ceil(nativeEvent.layout.height))))}>{draft.text+'\u200b'}</Text>
+              <TextInput value={draft.text} onChangeText={update} multiline maxLength={500} editable={canWrite}
+                placeholder="我想……" placeholderTextColor={palette.muted} selectionColor={accent}
+                style={[n.input,{height:draft.text?inputHeight:44,maxHeight:112}]} accessibilityLabel="写下本轮行动"
+                onFocus={() => {setSecretOpen(false);setTimeout(() => feed.current?.scrollToEnd({ animated: true }), 120);}} />
             </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="提交行动" disabled={!draft.text.trim() || sendAction.isPending}
+              onPress={()=>{tick();submitAction();}} style={({ pressed }) => [n.send,{backgroundColor:accent}, (!draft.text.trim() || sendAction.isPending) && n.sendDisabled, pressed && tapped]}>
+              {sendAction.isPending ? <ActivityIndicator size="small" color={colors.ink} />
+                : <ArrowUp size={20} color={colors.ink} strokeWidth={2.4} />}
+            </Pressable>
           </View>}
         {!!sendAction.error && <Text style={n.inlineError}>{message(sendAction.error)}</Text>}
       </View>
     </KeyboardAvoidingView>
+    {canWrite && <Tour root={root} targets={[profile,clock,discussion,composer]}/>}
+    </View>
 
     <Sheet visible={commentsOpen} title="大家说" onClose={() => setCommentsOpen(false)}>
       <View style={n.commentTools}>
@@ -426,7 +448,7 @@ export function NarrativeRoom({
       {!!sendComment.error && <Text style={n.inlineError}>{message(sendComment.error)}</Text>}
     </Sheet>
 
-    <Sheet visible={recordsOpen} title={room.displayTitle} onClose={() => setRecordsOpen(false)}>
+    <Sheet visible={recordsOpen} title={identityLabel} onClose={() => setRecordsOpen(false)}>
       <Segment options={[
         { value: 'now', label: '此刻' }, { value: 'acts', label: '前幕' },
         { value: 'people', label: '人物' }, { value: 'clues', label: '线索' },
@@ -436,6 +458,16 @@ export function NarrativeRoom({
         setSelectedPerson(null);
       }} />
       {recordTab === 'now' && <>
+        <SectionTitle>我的身份</SectionTitle>
+        <Surface>
+          <View style={n.sectionHead}><NotebookText size={18} color={colors.gold} /><Title>{myRoleName ?? '我的角色'}</Title></View>
+          <Body>{narrative?.role.background ?? room.roleBrief?.background}</Body>
+          <View style={n.rule} />
+          <Meta color={colors.gold}>你想守住的事</Meta><Body>{narrative?.role.goal ?? room.roleBrief?.goal}</Body>
+          {!!narrative?.role.secret && <><View style={n.rule} /><Meta color={colors.gold}>只有你知道</Meta><Body>{narrative.role.secret}</Body></>}
+          {!!narrative?.role.specialty && <><View style={n.rule} /><Meta color={colors.gold}>{chapter?'你的身份':'你擅长'}</Meta><Body>{narrative.role.specialty}</Body></>}
+          {!!decisionLabel && <><View style={n.rule} /><Meta color={colors.gold}>你现在的决定</Meta><Body>{decisionLabel}</Body></>}
+        </Surface>
         <SectionTitle>剧情背景</SectionTitle>
         <Surface><Body>{narrative?.storyBackground ?? room.scene.description}</Body></Surface>
         <SectionTitle>登场人物</SectionTitle>
@@ -443,16 +475,6 @@ export function NarrativeRoom({
           {narrative?.cast.length ? narrative.cast.map((person) => <View key={person.name} style={n.castRow}>
             <Text style={n.recordTitle}>{person.name}</Text><Text style={n.recordText}>{person.blurb}</Text>
           </View>) : <Body muted>尚未获取登场人物简报。</Body>}
-        </Surface>
-        <SectionTitle>我的身份</SectionTitle>
-        <Surface>
-          <View style={n.sectionHead}><NotebookText size={18} color={colors.gold} /><Title>{room.players.find(({ id }) => id === room.viewerId)?.name ?? '我的角色'}</Title></View>
-          <Body>{narrative?.role.background ?? room.roleBrief?.background}</Body>
-          <View style={n.rule} />
-          <Meta color={colors.gold}>你想守住的事</Meta><Body>{narrative?.role.goal ?? room.roleBrief?.goal}</Body>
-          {!!narrative?.role.secret && <><View style={n.rule} /><Meta color={colors.gold}>只有你知道</Meta><Body>{narrative.role.secret}</Body></>}
-          {!!narrative?.role.specialty && <><View style={n.rule} /><Meta color={colors.gold}>{chapter?'你的身份':'你擅长'}</Meta><Body>{narrative.role.specialty}</Body></>}
-          {!!decisionLabel && <><View style={n.rule} /><Meta color={colors.gold}>你现在的决定</Meta><Body>{decisionLabel}</Body></>}
         </Surface>
         <SectionTitle>你认识的人</SectionTitle>
         <Surface>
@@ -566,11 +588,11 @@ const n = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: scriptColors.border, backgroundColor: scriptColors.canvas },
   sceneTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   identityChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 30, maxWidth: '78%', paddingHorizontal: 10,
-    paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: scriptColors.border, backgroundColor: scriptColors.panel },
+    paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: amber, backgroundColor: '#EAB06914' },
   identityText: { flexShrink: 1, color: scriptColors.text, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   sceneLine: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   sceneKicker: { color: scriptColors.accent, fontSize: 12, lineHeight: 17, fontWeight: '700', letterSpacing: 0.8 },
-  scenePlace: { color: scriptColors.text, fontFamily: 'serif', fontSize: 21, lineHeight: 29, fontWeight: '700' },
+  scenePlace: { flexShrink:1,color: scriptColors.text, fontFamily: 'serif', fontSize: 21, lineHeight: 29, fontWeight: '700' },
   timer: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 67, justifyContent: 'flex-end' },
   timerText: { color: scriptColors.text, fontSize: 15, lineHeight: 20, fontVariant: ['tabular-nums'], fontWeight: '700' },
   feed: { width: '100%', maxWidth: 680, minHeight: '100%', alignSelf: 'center', paddingHorizontal: 22, paddingTop: 22,
@@ -578,12 +600,12 @@ const n = StyleSheet.create({
   feedBackdropImage: { opacity: 0.42 },
   opening: { gap: 12, paddingTop: 6 },
   openingTitle: { color: scriptColors.text, fontFamily: 'serif', fontSize: 30, lineHeight: 41, fontWeight: '700' },
-  openingText: { color: scriptColors.text, fontFamily: 'serif', fontSize: 18, lineHeight: 31 },
+  openingText: { color: scriptColors.text, fontFamily: 'serif', fontSize: 16, lineHeight: 26 },
   earlierToggle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   earlierLabel: { color: scriptColors.muted, fontSize: 14, fontWeight: '600' },
   storyTurn: { gap: 13, paddingBottom: 22, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: scriptColors.border },
   storyTurnLatest: { borderBottomWidth: 0, paddingBottom: 0 },
-  storyText: { color: scriptColors.text, fontSize: 18, lineHeight: 31, letterSpacing: 0.15 },
+  storyText: { color: scriptColors.text, fontSize: 16, lineHeight: 26, letterSpacing: 0.15 },
   privateNote: { gap: 7, paddingLeft: 14, borderLeftWidth: 2, borderLeftColor: '#7E6B4F' },
   privateHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   privateLabel: { color: colors.gold, fontSize: 12, fontWeight: '700', letterSpacing: 0.7 },
@@ -597,17 +619,18 @@ const n = StyleSheet.create({
   waitingMeta: { color: scriptColors.muted, fontSize: 13, lineHeight: 20 },
   ending: { gap: 12, paddingTop: 8 },
   bottom: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: scriptColors.border, backgroundColor: scriptColors.canvas,
-    paddingHorizontal: 18, paddingTop: 9, paddingBottom: 10, gap: 8 },
+    paddingHorizontal: 18, paddingTop: 1, paddingBottom: 9, gap: 2 },
   commentDock: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
   commentDockText: { flex: 1, color: scriptColors.muted, fontSize: 13, lineHeight: 19 },
   unread: { minWidth: 20, height: 20, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: colors.gold },
   unreadText: { color: colors.canvas, fontSize: 11, fontWeight: '800' },
-  composer: { gap: 8, padding: 12, borderRadius: 16, backgroundColor: scriptColors.panel, borderWidth: 1, borderColor: scriptColors.border },
-  input: { minHeight: 54, maxHeight: 150, paddingTop: 2, paddingBottom: 7, color: scriptColors.text, fontFamily: 'serif',
-    fontSize: 17, lineHeight: 25, textAlignVertical: 'top' },
-  composerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
-  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent },
+  secret:{paddingVertical:8,paddingHorizontal:10,borderRadius:8,backgroundColor:'#F2B66219'},
+  lockText:{fontWeight:'700',fontSize:13,color:amber},
+  secretDetail:{marginTop:5,fontSize:14,lineHeight:21,color:'#FFE7BA'},
+  suggestion:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:14,paddingVertical:10,borderRadius:12},
+  composer: { flexDirection:'row',alignItems:'flex-end',borderRadius:22,paddingLeft:16,overflow:'hidden' },
+  input: { color:scriptColors.text,fontSize:16,lineHeight:24,paddingHorizontal:0,paddingVertical:10,includeFontPadding:false,textAlignVertical:'top' },
+  send: { width:36,height:36,margin:4,borderRadius:18,alignItems:'center',justifyContent:'center' },
   sendDisabled: { opacity: 0.36 },
   quietStatus: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   quietStatusText: { color: scriptColors.muted, fontSize: 14, lineHeight: 20 },

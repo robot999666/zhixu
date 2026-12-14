@@ -1,3 +1,6 @@
+import { Motif, paletteFor, paper, tapped, tick } from './StoryDesign';
+import { ThemeProvider } from './ui';
+import { StatusBar } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert, ImageBackground, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View,
@@ -142,7 +145,12 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
   room: RoomSnapshot; busy: boolean; scripts: ScriptSummary[]; onScript: (id: string) => void;
   onRole: (id: string) => void; onStart: () => void; onLeave: () => void; error: string;
 }) {
+  const [choice, choose] = useState('');
+  const picking = !room.scriptSelected;
+  const pending = scripts.find(x=>x.id===choice);
   const [switching, setSwitching] = useState(false);
+  useEffect(()=>{setSwitching(false);choose('');},[room.scriptId,room.scriptSelected,room.hostId]);
+  const pickingNow = picking || switching;
   const selected = scripts.find(x => x.id === room.scriptId);
   const [copied, setCopied] = useState(false);
   const [inviteError, setInviteError] = useState('');
@@ -158,10 +166,10 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
       <Banner message={error || inviteError} />
       <View style={look.intro}>
         <Meta color={colors.gold}>{room.players.length} / {room.capacity} 人在房间</Meta>
-        <Title>{room.scriptSelected ? room.displayTitle : "选择今晚的故事"}</Title>
-        <Body muted>{status}</Body>
+        {!room.scriptSelected && <Title>选择今晚的故事</Title>}
+        {(room.scriptSelected || !host) && <Body muted>{status}</Body>}
         {room.scriptSelected && <Meta color={colors.gold}>{selected?.acts} 幕 · {selected?.duration} · 自由行动</Meta>}
-        {room.scriptSelected && host && <Button label={switching ? '取消换本' : '更换剧本'} disabled={busy} onPress={() => setSwitching(!switching)} />}
+        {room.scriptSelected && host && <Button label={switching ? '取消换本' : '更换剧本'} disabled={busy} onPress={() => {choose('');setSwitching(!switching);}} />}
       </View>
       <Surface style={look.invite}>
         <View style={styles.between}>
@@ -186,21 +194,27 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
         </View>
         <Seats room={room} />
       </Surface>
-      {(!room.scriptSelected || switching) && <>
-        <SectionTitle>选择剧本</SectionTitle>
-        <Surface>
-          {scripts.map((script) => <View key={script.id} style={[look.scriptChoice,{backgroundColor:script.theme.panel,borderLeftWidth:3,borderColor:script.theme.accent,padding:16,borderRadius:12,marginVertical:6}]}>
-            <View style={styles.flex}>
+      {pickingNow && <>
+        {switching && <Body muted>确认换本后，所有人需要重新选角。</Body>}
+        {!scripts.length && !error && <Meta>正在翻开剧本目录…</Meta>}
+        {scripts.map(script=>{
+          const active = choice === script.id;
+          const locked = !host || busy || (switching && room.scriptId===script.id);
+          return <Pressable key={script.id} accessibilityRole="radio" accessibilityLabel={script.title}
+            accessibilityState={{checked:active,disabled:locked}} disabled={locked}
+            onPress={()=>{tick();choose(script.id);}}
+            style={({pressed})=>[look.scriptChoice,{backgroundColor:script.theme.panel},pressed&&tapped]}>
+            <Motif id={script.id} small/>
+            {active && <View pointerEvents="none" style={[StyleSheet.absoluteFill,{borderWidth:2,borderColor:script.theme.accent,borderRadius:16}]}/>}
+            <View style={styles.between}>
               <Meta color={script.theme.accent}>{script.genre}</Meta>
-              <Text style={[look.itemTitle,{color:script.theme.text,fontSize:19,lineHeight:28}]}>{script.title}</Text>
-              <Meta color={script.theme.accent}>{script.acts} 幕 · {script.duration} · {script.minPlayers}–{script.maxPlayers} 人</Meta>
-              <Text style={{color:script.theme.text,lineHeight:23}}>{script.description}</Text>
-              {switching && <Meta color={script.theme.accent}>换本后，所有人需要重新选角。</Meta>}
+              {(active || (switching && locked && room.scriptId===script.id)) && <Text style={[look.badge,{backgroundColor:script.theme.accent}]}>{active?'✓ 已选':'当前'}</Text>}
             </View>
-            {host && <Button label={switching ? '确认更换并清空选角' : '确认此剧本'} disabled={busy || (switching && room.scriptId===script.id)} onPress={() => {setSwitching(false); onScript(script.id);}} />}
-          </View>)}
-          {!host && <Body muted>等待房主确认剧本。确认后这里会出现可选角色。</Body>}
-        </Surface>
+            <Text style={{color:script.theme.text,fontFamily:'serif',fontSize:21,lineHeight:29,fontWeight:'700'}}>{script.title}</Text>
+            <Meta color={script.theme.accent}>{script.acts} 幕 · {script.duration} · {script.minPlayers}–{script.maxPlayers} 人</Meta>
+            <Text style={{color:script.theme.text,lineHeight:23,fontSize:14}}>{script.description}</Text>
+          </Pressable>;
+        })}
       </>}
       {room.scriptSelected && !switching && <>
         <SectionTitle>选择角色</SectionTitle>
@@ -233,8 +247,11 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
         </Pressable>
       </View>
       {host ? <View style={styles.flex}>
-        <Button label={ready ? '开始游戏' : status} onPress={onStart} disabled={!ready || switching}
-          icon={ready ? ArrowRight : undefined} busy={busy && ready} />
+        {pickingNow ? <Button label={pending?'确认《'+pending.title+'》':'请选择剧本'}
+          disabled={!pending || busy} busy={busy}
+          onPress={()=>{if(pending){tick();onScript(pending.id);setSwitching(false);choose('');}}}/>
+          : <Button label={ready ? '开始游戏' : status} onPress={onStart} disabled={!ready || busy}
+            icon={ready ? ArrowRight : undefined} busy={busy && ready} />}
       </View> : <Meta color={colors.muted}>{ready ? '等待房主开局' : status}</Meta>}
     </View>
   </>;
@@ -289,10 +306,13 @@ export function RoomScreen({ roomId, onBack, onRecap }: { roomId: string; onBack
     ]);
   }
 
-  return <Page>
+  const playing = !!value && value.phase !== 'WAITING';
+  const theme = playing ? paletteFor(value.scriptId) : colors;
+  return <ThemeProvider value={theme}><Page>
+    {playing && focused && <StatusBar barStyle="light-content"/>}
     <Header title={value?.scriptSelected ? value.displayTitle : '选择剧本'} onBack={onBack}
       right={value?.phase !== 'ENDED' ? <View style={styles.row} accessibilityLabel={room.live ? '实时连线' : '定时同步'}>
-        <Radio size={16} color={room.live ? colors.green : colors.dim} strokeWidth={1.9} />
+        <Radio size={16} color={room.live ? theme.green : theme.dim} strokeWidth={1.9} />
       </View> : undefined} />
     {!value ? room.query.isPending ? <Loading message="正在同步房间" />
       : <View style={look.page}><Banner message={message(error)} retry={() => void room.query.refetch()} /></View>
@@ -303,7 +323,7 @@ export function RoomScreen({ roomId, onBack, onRecap }: { roomId: string; onBack
         onStart={() => room.command.mutate({ route: 'start', body: {} })} onLeave={confirmLeave} />
       : <NarrativeRoom room={value} receivedAt={room.query.dataUpdatedAt} error={error ? message(error) : ''}
         retry={() => void room.query.refetch()} onRecap={onRecap} />}
-  </Page>;
+  </Page></ThemeProvider>;
 }
 
 const recapTabs = [
@@ -333,21 +353,20 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
     {recap ? <ImageBackground source={recap.scriptId==='midnight-archive'?archiveScene:undefined} resizeMode="cover" style={[styles.flex,{backgroundColor:recap.scriptId==='reunion'?'#33251e':'#102830'}]}>
       <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
         colors={['rgba(245,239,227,0.90)', 'rgba(245,239,227,0.96)', 'rgba(245,239,227,0.99)']} locations={[0, 0.5, 1]} />
-      <ScrollView contentContainerStyle={look.page}
+      <ScrollView key={tab} contentContainerStyle={look.page}
         refreshControl={<RefreshControl refreshing={query.isRefetching}
           onRefresh={() => void query.refetch()} tintColor={colors.gold} colors={[colors.gold]} />}>
-        {(() => {
-          const me = recap.people?.find((person) => person.id === auth.session?.userId);
-          return me?.roleName ? <Meta color={colors.gold}>你扮演：{me.roleName} · {me.publicProfile}</Meta> : null;
-        })()}
-        <Surface style={look.outcome}>
-          <Meta color={colors.gold}>{recap.displayTitle} · {recap.turns.length} 次行动</Meta>
-          <Title>{recap.ending.title}</Title><Body>{recap.ending.text}</Body>
-        </Surface>
+        <Text style={look.itemTitle}>{recap.displayTitle}</Text>
         <Banner message={exportError} />
         <Segment options={recapTabs} value={tab} onChange={setTab} />
+        {tab==='story' && <Surface style={look.outcome}>
+          <Meta color={colors.gold}>{recap.turns.length} 轮行动 · 结局</Meta>
+          <Title>{recap.ending.title}</Title><Body>{recap.ending.text}</Body>
+        </Surface>}
+        {tab==='personal' && recap.people?.filter(person=>person.id===auth.session?.userId).map(person=>
+          <Meta key={person.id} color={colors.gold}>你扮演：{person.roleName} · {person.publicProfile}</Meta>)}
       {tab === 'story' && recap.turns.map((event) => <StoryEvent key={event.turn} event={event} />)}
-      {tab === 'actions' && recap.actions.map((actions, index) => <Surface key={index}>
+      {tab === 'actions' && recap.actions.map((actions, index) => <Surface style={look.outcome} key={index}>
         <Meta color={colors.gold}>第 {index + 1} 次行动 · {recap.turns[index]?.scene}</Meta>
         {actions.map((action) => <View key={action.userId} style={look.sharedAction}>
           <View style={styles.between}>
@@ -359,13 +378,13 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
           <Body>{action.action}</Body>
         </View>)}
       </Surface>)}
-      {tab === 'personal' && recap.role && <Surface>
+      {tab === 'personal' && recap.role && <Surface style={look.outcome}>
         <Meta color={colors.gold}>我的完整档案 · 仅自己可见</Meta>
         <Body>{recap.role.background}</Body><View style={look.rule} />
         <Meta color={colors.gold}>你想守住的事</Meta><Body>{recap.role.goal}</Body>
         <View style={look.rule} /><Meta color={colors.gold}>只有你知道</Meta><Body>{recap.role.secret}</Body>
       </Surface>}
-      {tab === 'personal' && !!recap.epilogue && <Surface>
+      {tab === 'personal' && !!recap.epilogue && <Surface style={look.outcome}>
         <Meta color={colors.gold}>个人尾声 · 仅自己可见</Meta><Body>{recap.epilogue}</Body>
       </Surface>}
       {tab === 'personal' && recap.turns.filter((event) =>
@@ -385,20 +404,20 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
           </View>
         </ImageBackground>
         <SectionTitle>事件时间线</SectionTitle>
-        {recap.truth.timeline.map((item) => <Surface key={item.time}>
+        {recap.truth.timeline.map((item) => <Surface style={look.outcome} key={item.time}>
           <Meta color={colors.gold}>{item.time}</Meta><Text style={look.itemTitle}>{item.title}</Text><Body>{item.text}</Body>
         </Surface>)}
         <SectionTitle>已经确认的事实</SectionTitle>
-        {recap.truth.facts.map((item) => <Surface key={item.title}>
+        {recap.truth.facts.map((item) => <Surface style={look.outcome} key={item.title}>
           <Text style={look.itemTitle}>{item.title}</Text><Body>{item.text}</Body>
         </Surface>)}
         <SectionTitle>人物秘密</SectionTitle>
-        {recap.truth.secrets.map((item) => <Surface key={item.person}>
+        {recap.truth.secrets.map((item) => <Surface style={look.outcome} key={item.person}>
           <Meta color={colors.gold}>{item.person}</Meta><Text style={look.itemTitle}>{item.title}</Text><Body>{item.text}</Body>
         </Surface>)}
-        <SectionTitle>结局为何发生</SectionTitle><Surface><Body>{recap.truth.endingReason}</Body></Surface>
-        <SectionTitle>仍未解的问题</SectionTitle>
-        <Surface>{recap.truth.unresolved.map((item) => <Body key={item}>· {item}</Body>)}</Surface>
+        <SectionTitle>结局为何发生</SectionTitle><Surface style={look.outcome}><Body>{recap.truth.endingReason}</Body></Surface>
+        {!!recap.truth.unresolved.length && <><SectionTitle>仍未解的问题</SectionTitle>
+        <Surface style={look.outcome}>{recap.truth.unresolved.map((item) => <Body key={item}>· {item}</Body>)}</Surface></>}
       </>}
       {tab === 'story' && !!recap.comments?.length && <>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: showDiscussion }}
@@ -407,7 +426,7 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
           <ChevronDown size={17} color={colors.muted}
             style={showDiscussion ? { transform: [{ rotate: '180deg' }] } : undefined} />
         </Pressable>
-        {showDiscussion && recap.comments.map((comment) => <Surface key={comment.id}>
+        {showDiscussion && recap.comments.map((comment) => <Surface style={look.outcome} key={comment.id}>
           <View style={styles.between}><Text style={look.itemTitle}>{comment.userName}</Text>
             <Meta>{comment.kind === 'sticker' ? '表情' : comment.kind === 'nudge' ? '催促' : '消息'}</Meta></View>
           <Body muted>{comment.text}</Body>
@@ -422,7 +441,7 @@ const look = StyleSheet.create({
   page: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 19, paddingBottom: 28, gap: 18 },
   intro: { gap: 6, paddingTop: 8 },
   invite: { paddingTop: 13, paddingBottom: 13, gap: 16 },
-  code: { color: colors.text, fontSize: 27, lineHeight: 36, letterSpacing: 4, fontVariant: ['tabular-nums'], fontWeight: '700' },
+  code: { fontFamily:'monospace',color: colors.text, fontSize: 27, lineHeight: 36, letterSpacing: 4, fontVariant: ['tabular-nums'], fontWeight: '700' },
   seats: { flexDirection: 'row', justifyContent: 'space-between', gap: 6, borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border, paddingTop: 13 },
   seat: { flex: 1, alignItems: 'center', gap: 3 },
@@ -436,7 +455,8 @@ const look = StyleSheet.create({
     paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   roleSelected: { backgroundColor: '#E6D9C2' },
   roleTaken: { opacity: 0.72 },
-  scriptChoice: { gap: 12, paddingVertical: 8 },
+  scriptChoice: { gap: 7, padding: 18, borderRadius:16,overflow:'hidden' },
+  badge: { color:'#111C19',fontSize:12,fontWeight:'700',paddingHorizontal:8,lineHeight:21,borderRadius:9,overflow:'hidden' },
   itemTitle: { color: colors.text, fontSize: 15, lineHeight: 22, fontWeight: '700' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 14,
     borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, backgroundColor: colors.canvas },
@@ -448,9 +468,9 @@ const look = StyleSheet.create({
   eventRail: { width: 10, alignItems: 'center', paddingTop: 7, gap: 5 },
   eventDot: { width: 8, height: 8, backgroundColor: colors.gold, borderRadius: 4 },
   eventLine: { width: StyleSheet.hairlineWidth, flex: 1, backgroundColor: colors.border },
-  eventBody: { flex: 1, gap: 7, paddingBottom: 8 },
+  eventBody: { flex:1,gap:7,backgroundColor:paper,padding:15,borderRadius:14 },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  outcome: { borderColor: '#B89A70', backgroundColor: '#F0E4D0' },
+  outcome: { borderWidth:0, backgroundColor:paper },
   truthBanner: { borderRadius: 16, overflow: 'hidden', justifyContent: 'center', minHeight: 150,
     paddingHorizontal: 18, paddingVertical: 20 },
   truthBannerInner: { gap: 6 },

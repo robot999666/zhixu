@@ -1,6 +1,6 @@
-import { createContext, useContext, useMemo, type PropsWithChildren, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, useMemo, useEffect, useRef, type PropsWithChildren, type ReactNode, type Ref } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
+  ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -271,5 +271,15 @@ export function Sheet({ visible, title, onClose, onShow, busy = false, children 
 export function Loading({ message }: { message: string }) {
   const colors = usePalette();
   const s = useStyles();
-  return <View style={s.loading}><ActivityIndicator color={colors.gold} /><Meta>{message}</Meta></View>;
+  const opacity = useRef(new Animated.Value(0.4)).current;
+  useEffect(() => {
+    const pulse = Animated.loop(Animated.sequence([1,0.4].map(toValue =>
+      Animated.timing(opacity,{toValue,duration:760,useNativeDriver:false}))));
+    pulse.start();
+    return () => pulse.stop();
+  }, [opacity]);
+  return <View style={s.loading}>
+    <Animated.Text style={{opacity,color:colors.gold,fontSize:22}}>─ ◇ ─</Animated.Text>
+    <Meta>{message}</Meta>
+  </View>;
 }

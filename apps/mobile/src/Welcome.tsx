@@ -104,7 +104,7 @@ export function LoginScreen({ error, busy, onLogin }: {
               </View>
             </View>
             <Banner message={error || (failed ? '暂时无法登录，请重试。' : '')} />
-            <Button label={busy ? '登录中' : '登录'} icon={ArrowRight}
+            <Button label={busy ? '正在打开你的书卷…' : '登录'} icon={ArrowRight}
               busy={busy} disabled={!ready} onPress={() => void submit()} />
           </View>
         </View>
@@ -120,14 +120,15 @@ function RoomCard({ room, featured, disabled, onOpen, onManage }: {
   onOpen: () => void;
   onManage: () => void;
 }) {
+  const title=room.scriptSelected?room.displayTitle:'待选剧本 · '+room.code;
   const { status, action } = roomStatus[room.phase];
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled }}
-    accessibilityLabel={`${room.scenarioTitle}，${status}，已有 ${room.playerCount} 人，可容纳 ${room.capacity} 人，房间码 ${room.code.split('').join(' ')}，${action}`}
+    accessibilityLabel={`${title}，${status}，已有 ${room.playerCount} 人，可容纳 ${room.capacity} 人，房间码 ${room.code.split('').join(' ')}，${action}`}
     disabled={disabled} onPress={onOpen} onLongPress={onManage} delayLongPress={420}
     style={({ pressed }) => [styles.roomCard, featured && styles.featuredCard, pressed && styles.pressed]}>
     <View style={styles.roomHeader}>
-      <Text style={styles.roomTitle}>{room.displayTitle}</Text>
-      <Text style={[styles.roomStatus, featured && styles.activeStatus]}>{status}</Text>
+      <Text style={styles.roomTitle}>{title}</Text>
+      <Text style={[styles.roomStatus, featured && styles.activeStatus,room.phase==="ENDED"&&styles.stamp]}>{status}</Text>
     </View>
     <View style={styles.roomFooter}>
       <View style={styles.roomDetails}>
@@ -366,7 +367,7 @@ export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh
 
     <Sheet visible={!!managed} title="管理对局" onClose={() => { if (!manageBusy) setManaged(null); }} busy={manageBusy}>
       {managed && <>
-        <Text style={styles.manageTitle}>{managed.displayTitle}</Text>
+        <Text style={styles.manageTitle}>{managed.scriptSelected ? managed.displayTitle : '待选剧本 · '+managed.code}</Text>
         <Text style={styles.muted}>剧本名固定，只修改“·”后的个人名称，其他玩家看不到。</Text>
         <View style={styles.fieldGroup}>
           <Text style={styles.fieldLabel}>个人副标题</Text>
@@ -446,10 +447,11 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 6 },
   sectionTitle: { color: colors.text, flexShrink: 1, fontSize: 19, lineHeight: 27, fontWeight: '700' },
   rooms: { gap: 9 },
-  roomCard: { backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.border, borderRadius: 13,
+  stamp: {color:'#954333',fontWeight:'700',paddingHorizontal:6,paddingVertical:2,borderColor:'#AE6250',borderWidth:1.5,borderRadius:4,transform:[{rotate:'-7deg'}]},
+  roomCard: { backgroundColor:'#EAE0C8', borderRadius: 13,
     paddingHorizontal: 14, paddingVertical: 13, gap: 10 },
-  featuredCard: { backgroundColor: colors.raised, borderColor: '#A88A68' },
-  roomHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 7 },
+  featuredCard: {backgroundColor:'#EAE0C8'},
+  roomHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 7 },
   roomTitle: { color: colors.text, fontFamily: 'serif', fontSize: 23, fontWeight: '700', flexShrink: 1 },
   roomStatus: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   activeStatus: { color: colors.green },
