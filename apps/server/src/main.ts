@@ -1,7 +1,7 @@
 import { loadEnvFile } from 'node:process';
 import { buildServer } from './app.js';
 import { hashPassword, readAccounts } from './auth.js';
-import { createModelResolver, initialStoryState, scenario } from './story/index.js';
+import { createModelResolver, createCriticAgent, initialStoryState, scenario } from './story/index.js';
 import { createV2ModelInterpreter, createV2PublicNarrator } from './story/v2-model.js';
 import { createV3Adjudicator, createV3Narrator } from './story/v3-model.js';
 import { settleV2, v2InterpretationInput } from './story/v2-rules.js';
@@ -62,6 +62,7 @@ async function main() {
   const narrateV2 = modelOptions && createV2PublicNarrator(modelOptions);
   const adjudicateV3 = modelOptions && createV3Adjudicator(modelOptions);
   const narrateV3 = modelOptions && createV3Narrator(modelOptions);
+  const critic = modelOptions && createCriticAgent(modelOptions);
   if (probeV2 && interpretV2 && narrateV2) {
     const start = Date.now();
     const input = {
@@ -134,7 +135,7 @@ async function main() {
     mode, accounts: readAccounts(required('ACCOUNTS_FILE')),
     databasePath: process.env.DATABASE_PATH ?? './data/game.sqlite3',
     turnSeconds, trustProxy: proxy === 'true', logger: true, webOrigins,
-    resolveModel, interpretV2, narrateV2, adjudicateV3, narrateV3,
+    resolveModel, interpretV2, narrateV2, adjudicateV3, narrateV3, critic,
   });
   try {
     await app.listen({ host, port });
