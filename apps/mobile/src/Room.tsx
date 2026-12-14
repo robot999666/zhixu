@@ -1,9 +1,10 @@
+import { Pressable, Thread, numbers } from './Interaction';
 import { Motif, paletteFor, paper, tapped, tick } from './StoryDesign';
 import { ThemeProvider } from './ui';
 import { StatusBar } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Alert, ImageBackground, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View,
+  Alert, ImageBackground, RefreshControl, ScrollView, Share, StyleSheet, Text, View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused } from '@react-navigation/native';
@@ -196,7 +197,7 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
       </Surface>
       {pickingNow && <>
         {switching && <Body muted>确认换本后，所有人需要重新选角。</Body>}
-        {!scripts.length && !error && <Meta>正在翻开剧本目录…</Meta>}
+        {!scripts.length && !error && <Thread color={colors.gold} stage="scripts"/>}
         {scripts.map(script=>{
           const active = choice === script.id;
           const locked = !host || busy || (switching && room.scriptId===script.id);
@@ -206,6 +207,7 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
             style={({pressed})=>[look.scriptChoice,{backgroundColor:script.theme.panel},pressed&&tapped]}>
             <Motif id={script.id} small/>
             {active && <View pointerEvents="none" style={[StyleSheet.absoluteFill,{borderWidth:2,borderColor:script.theme.accent,borderRadius:16}]}/>}
+            <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill} start={{x:0,y:0.6}} end={{x:0.95,y:0.1}} colors={[script.theme.panel+'DB',script.theme.panel+'00']}/>
             <View style={styles.between}>
               <Meta color={script.theme.accent}>{script.genre}</Meta>
               {(active || (switching && locked && room.scriptId===script.id)) && <Text style={[look.badge,{backgroundColor:script.theme.accent}]}>{active?'✓ 已选':'当前'}</Text>}
@@ -249,7 +251,7 @@ function WaitingRoom({ room, busy, scripts, onScript, onRole, onStart, onLeave, 
       {host ? <View style={styles.flex}>
         {pickingNow ? <Button label={pending?'确认《'+pending.title+'》':'请选择剧本'}
           disabled={!pending || busy} busy={busy}
-          onPress={()=>{if(pending){tick();onScript(pending.id);setSwitching(false);choose('');}}}/>
+          onPress={()=>{if(pending){onScript(pending.id);setSwitching(false);choose('');}}}/>
           : <Button label={ready ? '开始游戏' : status} onPress={onStart} disabled={!ready || busy}
             icon={ready ? ArrowRight : undefined} busy={busy && ready} />}
       </View> : <Meta color={colors.muted}>{ready ? '等待房主开局' : status}</Meta>}
@@ -450,14 +452,14 @@ const look = StyleSheet.create({
   avatarActive: { backgroundColor: '#D9C9AD', borderColor: colors.gold },
   avatarText: { color: colors.text, fontWeight: '700', fontSize: 16, fontFamily: 'serif' },
   seatName: { minWidth: 0, color: colors.text, textAlign: 'center', fontSize: 13, fontWeight: '600' },
-  roleList: { backgroundColor: colors.panel, borderRadius: 15, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  roleList: { backgroundColor: colors.panel, borderRadius: 15, overflow: 'hidden' },
   role: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 65, paddingHorizontal: 13,
     paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   roleSelected: { backgroundColor: '#E6D9C2' },
   roleTaken: { opacity: 0.72 },
   scriptChoice: { gap: 7, padding: 18, borderRadius:16,overflow:'hidden' },
   badge: { color:'#111C19',fontSize:12,fontWeight:'700',paddingHorizontal:8,lineHeight:21,borderRadius:9,overflow:'hidden' },
-  itemTitle: { color: colors.text, fontSize: 15, lineHeight: 22, fontWeight: '700' },
+  itemTitle: { ...numbers,color: colors.text, fontSize: 15, lineHeight: 22, fontWeight: '700' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 14,
     borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, backgroundColor: colors.canvas },
   textButton: { minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' },

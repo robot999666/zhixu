@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AppState, StatusBar } from 'react-native';
+import { AppState, StatusBar, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -12,7 +12,8 @@ import { RecapScreen, RoomScreen, roomKey } from './Room';
 import { message, SessionProvider, useSession } from './session';
 import { LobbyScreen, LoginScreen } from './Welcome';
 import { AboutScreen } from './About';
-import { colors, Loading, Page } from './ui';
+import { BrandLaunch } from './BrandLaunch';
+import { colors } from './ui';
 
 type Routes = {
   Login: undefined;
@@ -108,17 +109,19 @@ function AboutRoute({ navigation }: NativeStackScreenProps<Routes, 'About'>) {
 
 function RoutesView() {
   const { ready, session } = useSession();
-  if (!ready) return <Page><Loading message="正在打开织叙" /></Page>;
-  return <NavigationContainer theme={theme}>
-    <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
-      {session ? <>
-        <Stack.Screen name="Lobby" component={LobbyRoute} />
-        <Stack.Screen name="Room" component={RoomRoute} />
-        <Stack.Screen name="Recap" component={RecapRoute} />
-        <Stack.Screen name="About" component={AboutRoute} />
-      </> : <Stack.Screen name="Login" component={LoginRoute} />}
-    </Stack.Navigator>
-  </NavigationContainer>;
+  return <View style={{ flex: 1 }}>
+    {ready && <NavigationContainer theme={theme}>
+      <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
+        {session ? <>
+          <Stack.Screen name="Lobby" component={LobbyRoute} />
+          <Stack.Screen name="Room" component={RoomRoute} />
+          <Stack.Screen name="Recap" component={RecapRoute} />
+          <Stack.Screen name="About" component={AboutRoute} />
+        </> : <Stack.Screen name="Login" component={LoginRoute} />}
+      </Stack.Navigator>
+    </NavigationContainer>}
+    <BrandLaunch ready={ready} />
+  </View>;
 }
 
 export default function App() {

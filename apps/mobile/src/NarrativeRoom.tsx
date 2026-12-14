@@ -1,8 +1,9 @@
+import { Pressable, Thread, numbers, vibrate } from './Interaction';
 import { LockKeyhole, UserRound } from 'lucide-react-native';
-import { amber, Motif, paletteFor, tapped, tick, Tour, WaitingBeat } from './StoryDesign';
+import { amber, Motif, paletteFor, tapped, tick, Tour } from './StoryDesign';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, ImageBackground, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
+   Alert, Animated, ImageBackground, Keyboard, KeyboardAvoidingView, Platform,  ScrollView, StyleSheet, Text, TextInput,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -183,7 +184,11 @@ export function NarrativeRoom({
   const palette = paletteFor(room.scriptId);
   const accent = palette.accent;
   const [secretOpen, setSecretOpen] = useState(false);
-  const [inputHeight, setInputHeight] = useState(44);
+  const inputHeight = useRef(new Animated.Value(44)).current;
+  const resize = (height:number) => Animated.timing(inputHeight,{
+    toValue:Math.min(112,Math.max(44,Math.ceil(height))),duration:115,useNativeDriver:false
+  }).start();
+  useEffect(()=>{if(!draft.text)inputHeight.setValue(44);},[draft.text,inputHeight]);
   const root = useRef<View>(null);
   const profile = useRef<View>(null);
   const clock = useRef<View>(null);
@@ -295,8 +300,12 @@ export function NarrativeRoom({
             <UserRound size={16} color={amber} />
             <Text numberOfLines={1} style={n.identityText}>{identityLabel}</Text>
           </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="查看线索和随身物品"
+            onPress={()=>{tick();setRecordTab('clues');setRecordsOpen(true);}} style={{padding:10,marginLeft:'auto'}}>
+            <Package color={accent} size={19}/>
+          </Pressable>
           <View ref={clock} collapsable={false} style={n.timer}>
-            {resolving ? <ActivityIndicator size="small" color={colors.gold} /> : <Clock3 size={15} color={seconds < 30 ? colors.error : colors.dim} />}
+            {resolving ? <Thread compact color={accent}/> : <Clock3 size={15} color={seconds < 30 ? colors.error : colors.dim} />}
             <Text style={[n.timerText, seconds < 30 && !resolving && { color: colors.error }]}>
               {ended ? '已结束' : resolving ? '结算中' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
             </Text>
@@ -321,7 +330,9 @@ export function NarrativeRoom({
       <ImageBackground source={chapter ? undefined : archiveScene} resizeMode="cover" style={styles.flex} imageStyle={n.feedBackdropImage}>
         <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
           colors={train ? [(narrative?.act??1)>2?'#15333C':'#214651','#102830','#081319'] : chapter ? ['#563926','#302016','#1C1511'] : ['rgba(14,21,18,0.80)', 'rgba(14,21,18,0.93)', 'rgba(14,21,18,0.98)']} locations={[0, 0.55, 1]} />
-        {chapter && <Motif id={room.scriptId}/>}
+        {chapter && <><Motif id={room.scriptId}/>
+          <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill} colors={[palette.canvas+'1C',palette.canvas+'77',palette.canvas+'00']} locations={[0,0.45,1]}/>
+        </>}
         <ScrollView ref={feed} contentContainerStyle={n.feed} keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets>
           <Banner message={error} retry={retry} />
@@ -340,15 +351,15 @@ export function NarrativeRoom({
           {latest && <StoryTurn event={latest} latest />}
 
           {chapter && narrative && !room.outcome && <View style={{gap:9,paddingVertical:14}}>
-            <Text style={{color:accent,fontSize:16,fontWeight:'700'}}>{train?stops+'   ':'✉   '}{room.scene.title}</Text>
-            {narrative.objectives.map(x=><Text key={x} style={{color:colors.text,lineHeight:22}}>{x}</Text>)}
+            <Text style={{...numbers,color:accent,fontSize:16,fontWeight:'700'}}>{train?stops+'   ':'✉   '}{room.scene.title}</Text>
+            {narrative.objectives.map(x=><Text key={x} style={{...numbers,color:colors.text,fontSize:15,lineHeight:24}}>{x}</Text>)}
             <Text style={{color:colors.muted,lineHeight:21}}>{narrative.openQuestions[0]}</Text>
           </View>}
           {canWrite && <View style={{gap:7}}>
             <Meta color={accent}>轻触填入，也可以自己写</Meta>
             {suggestions.map(x=><Pressable accessibilityRole="button" key={x} onPress={()=>{tick();update(x);}}
               style={({pressed})=>[n.suggestion,{backgroundColor:palette.raised},pressed&&tapped]}>
-              <Text style={{color:accent,fontSize:15,lineHeight:22,flex:1}}>{x}</Text><ArrowUp size={15} color={accent} style={{transform:[{rotate:'45deg'}]}}/>
+              <Text style={{...numbers,color:accent,fontSize:15,lineHeight:22,flex:1}}>{x}</Text><ArrowUp size={15} color={accent} style={{transform:[{rotate:'45deg'}]}}/>
             </Pressable>)}
           </View>}
           {submitted && !ended && (chapter || !latest?.ownAction) && <View style={n.waitingNote}>
@@ -380,21 +391,21 @@ export function NarrativeRoom({
 
         {ended ? <Button label="查看对局回顾" icon={BookOpen} onPress={onRecap} />
           : submitted || resolving ? <View style={n.quietStatus}>
-            {resolving ? <WaitingBeat id={room.scriptId}/> : <Text style={n.quietStatusText}>行动已提交，等待其他玩家</Text>}
+            {resolving ? <Thread color={accent} stage={room.scriptId}/> : <Text style={n.quietStatusText}>行动已提交，等待其他玩家</Text>}
           </View>
           : <View ref={composer} collapsable={false} style={[n.composer,{backgroundColor:palette.panel}]}>
             <View style={{flex:1}}>
               <Text accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden
                 style={[n.input,{position:'absolute',opacity:0,width:'100%'}]}
-                onLayout={({nativeEvent})=>setInputHeight(Math.min(112,Math.max(44,Math.ceil(nativeEvent.layout.height))))}>{draft.text+'\u200b'}</Text>
-              <TextInput value={draft.text} onChangeText={update} multiline maxLength={500} editable={canWrite}
+                onLayout={({nativeEvent})=>resize(nativeEvent.layout.height)}>{draft.text+'\u200b'}</Text>
+              <Animated.View style={{height:inputHeight,maxHeight:112}}><TextInput value={draft.text} onChangeText={update} multiline maxLength={500} editable={canWrite}
                 placeholder="我想……" placeholderTextColor={palette.muted} selectionColor={accent}
-                style={[n.input,{height:draft.text?inputHeight:44,maxHeight:112}]} accessibilityLabel="写下本轮行动"
-                onFocus={() => {setSecretOpen(false);setTimeout(() => feed.current?.scrollToEnd({ animated: true }), 120);}} />
+                style={[n.input,{height:'100%',maxHeight:112}]} accessibilityLabel="写下本轮行动"
+                onFocus={() => {setSecretOpen(false);setTimeout(() => feed.current?.scrollToEnd({ animated: true }), 120);}} /></Animated.View>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="提交行动" disabled={!draft.text.trim() || sendAction.isPending}
-              onPress={()=>{tick();submitAction();}} style={({ pressed }) => [n.send,{backgroundColor:accent}, (!draft.text.trim() || sendAction.isPending) && n.sendDisabled, pressed && tapped]}>
-              {sendAction.isPending ? <ActivityIndicator size="small" color={colors.ink} />
+              onPress={()=>{vibrate(true);submitAction();}} style={({ pressed }) => [n.send,{backgroundColor:accent}, (!draft.text.trim() || sendAction.isPending) && n.sendDisabled, pressed && tapped]}>
+              {sendAction.isPending ? <Thread compact color={colors.ink}/>
                 : <ArrowUp size={20} color={colors.ink} strokeWidth={2.4} />}
             </Pressable>
           </View>}
@@ -513,7 +524,7 @@ export function NarrativeRoom({
           <Pressable accessibilityRole="button" onPress={() => setSelectedAct(null)} style={n.actBack}>
             <ChevronDown size={16} color={colors.gold} /><Text style={n.actBackText}>返回幕目</Text>
           </Pressable>
-          {archivedAct.isPending ? <ActivityIndicator color={colors.gold} />
+          {archivedAct.isPending ? <Thread color={accent} stage="recap"/>
             : archivedAct.data ? <>
               <Surface>
                 <Meta color={colors.gold}>第 {archivedAct.data.act} 次行动 · {archivedAct.data.timeLabel}</Meta>
@@ -587,12 +598,12 @@ const n = StyleSheet.create({
   sceneBar: { flexDirection: 'column', gap: 8, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 11,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: scriptColors.border, backgroundColor: scriptColors.canvas },
   sceneTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  identityChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 30, maxWidth: '78%', paddingHorizontal: 10,
+  identityChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 30, maxWidth: '62%', paddingHorizontal: 10,
     paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: amber, backgroundColor: '#EAB06914' },
   identityText: { flexShrink: 1, color: scriptColors.text, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   sceneLine: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
-  sceneKicker: { color: scriptColors.accent, fontSize: 12, lineHeight: 17, fontWeight: '700', letterSpacing: 0.8 },
-  scenePlace: { flexShrink:1,color: scriptColors.text, fontFamily: 'serif', fontSize: 21, lineHeight: 29, fontWeight: '700' },
+  sceneKicker: { ...numbers,color: scriptColors.accent, fontSize: 12, lineHeight: 17, fontWeight: '700', letterSpacing: 0.8 },
+  scenePlace: { flexShrink:1,color: scriptColors.text, fontFamily: 'serif', fontSize: 19, lineHeight: 27, fontWeight: '700' },
   timer: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 67, justifyContent: 'flex-end' },
   timerText: { color: scriptColors.text, fontSize: 15, lineHeight: 20, fontVariant: ['tabular-nums'], fontWeight: '700' },
   feed: { width: '100%', maxWidth: 680, minHeight: '100%', alignSelf: 'center', paddingHorizontal: 22, paddingTop: 22,
@@ -623,7 +634,7 @@ const n = StyleSheet.create({
   commentDock: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
   commentDockText: { flex: 1, color: scriptColors.muted, fontSize: 13, lineHeight: 19 },
   unread: { minWidth: 20, height: 20, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: colors.gold },
-  unreadText: { color: colors.canvas, fontSize: 11, fontWeight: '800' },
+  unreadText: { ...numbers,color: colors.canvas, fontSize: 11, fontWeight: '800' },
   secret:{paddingVertical:8,paddingHorizontal:10,borderRadius:8,backgroundColor:'#F2B66219'},
   lockText:{fontWeight:'700',fontSize:13,color:amber},
   secretDetail:{marginTop:5,fontSize:14,lineHeight:21,color:'#FFE7BA'},

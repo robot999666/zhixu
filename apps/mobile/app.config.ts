@@ -18,7 +18,7 @@ const config: ExpoConfig = {
   orientation: 'portrait',
   icon: './assets/icon.png',
   android: { package: 'org.midnightarchive.playtest', versionCode: 8, softwareKeyboardLayoutMode: 'resize' },
-  plugins: ['expo-secure-store'],
+  plugins: ['expo-secure-store', './plugins/with-zhixu-launch.js'],
   extra: { apiBaseUrl: endpoint.origin },
 };
 

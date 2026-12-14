@@ -1,6 +1,7 @@
+import { Pressable, Thread, numbers } from './Interaction';
 import { useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Image, ImageBackground, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable,
+  Alert, Image, ImageBackground, Keyboard, KeyboardAvoidingView, Modal, Platform,
   RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -59,6 +60,8 @@ export function LoginScreen({ error, busy, onLogin }: {
   }
 
   return <SafeAreaView style={styles.page}>
+    <Image accessible={false} source={lobbyTexture} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:'100%',height:'100%',opacity:0.11}]}/>
+    <LinearGradient pointerEvents="none" colors={['#F5EFE300','#F5EFE3AD','#F5EFE32B']} style={StyleSheet.absoluteFill}/>
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loginScroll}
         showsVerticalScrollIndicator={false}>
@@ -104,7 +107,7 @@ export function LoginScreen({ error, busy, onLogin }: {
               </View>
             </View>
             <Banner message={error || (failed ? '暂时无法登录，请重试。' : '')} />
-            <Button label={busy ? '正在打开你的书卷…' : '登录'} icon={ArrowRight}
+            <Button stage="login" label={busy ? '正在打开你的书卷…' : '登录'} icon={ArrowRight}
               busy={busy} disabled={!ready} onPress={() => void submit()} />
           </View>
         </View>
@@ -251,6 +254,8 @@ export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh
     : '');
 
   return <SafeAreaView style={styles.page}>
+    <Image accessible={false} source={lobbyTexture} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:'100%',height:'100%',opacity:0.11}]}/>
+    <LinearGradient pointerEvents="none" colors={['#F5EFE300','#F5EFE3AD','#F5EFE32B']} style={StyleSheet.absoluteFill}/>
     <ScrollView contentContainerStyle={styles.lobbyScroll}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh}
         tintColor={colors.gold} colors={[colors.gold]} progressBackgroundColor={colors.raised} />}>
@@ -297,8 +302,7 @@ export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh
                 setManaged(room);
               }} />)}
           </View> : loading ? <View style={styles.emptyState}>
-            <ActivityIndicator size="small" color={colors.gold} />
-            <Text accessibilityLiveRegion="polite" style={styles.muted}>正在载入对局</Text>
+            <Thread color={colors.gold} stage="lobby"/>
           </View> : !error ? <View style={styles.emptyState}>
             <FolderOpen size={24} color={colors.dim} strokeWidth={1.5} />
             <Text style={styles.muted}>暂无对局</Text>
@@ -458,8 +462,8 @@ const styles = StyleSheet.create({
   roomFooter: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 9 },
   roomDetails: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 9 },
   roomCount: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  roomMeta: { color: colors.muted, fontSize: 13, lineHeight: 19 },
-  roomCode: { color: colors.muted, fontFamily: 'monospace', fontSize: 12, letterSpacing: 1.1 },
+  roomMeta: { ...numbers,color: colors.muted, fontSize: 13, lineHeight: 19 },
+  roomCode: { ...numbers,color: colors.muted, fontFamily: 'monospace', fontSize: 12, letterSpacing: 1.1 },
   roomLink: { flexDirection: 'row', flexShrink: 1, alignItems: 'center', gap: 5 },
   roomAction: { color: colors.gold, fontSize: 13, lineHeight: 19, fontWeight: '700', flexShrink: 1 },
   emptyState: { alignItems: 'center', justifyContent: 'center', minHeight: 96, gap: 8,

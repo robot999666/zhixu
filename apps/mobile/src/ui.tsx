@@ -1,6 +1,7 @@
-import { createContext, useContext, useMemo, useEffect, useRef, type PropsWithChildren, type ReactNode, type Ref } from 'react';
+import { Pressable, Thread, numbers, vibrate } from './Interaction';
+import { createContext, useContext, useMemo, type PropsWithChildren, type ReactNode, type Ref } from 'react';
 import {
-  ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
+   KeyboardAvoidingView, Modal, Platform,  ScrollView,
   StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,12 +34,12 @@ export const appPalette: Palette = {
   border: '#CBBFA6',
   text: '#2B2620',
   muted: '#6F6554',
-  gold: '#9A7B45',
+  gold: '#806130',
   accent: '#C8A96E',
   ink: '#2B2620',
   error: '#963D32',
   green: '#536A54',
-  dim: '#948A79',
+  dim: '#756A58',
   segment: '#E7DCC2',
   segmentSelected: '#F5EFE3',
   banner: '#F3E3D7',
@@ -89,10 +90,10 @@ function makeStyles(colors: Palette) {
     iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
     title: { color: colors.text, fontFamily: 'serif', fontWeight: '700', fontSize: 32, lineHeight: 43 },
     sectionTitle: { color: colors.text, fontSize: 18, lineHeight: 26, fontWeight: '700' },
-    body: { color: colors.text, fontSize: 15, lineHeight: 25 },
+    body: { ...numbers,color: colors.text, fontSize: 16, lineHeight: 26 },
     muted: { color: colors.muted },
-    meta: { fontSize: 12, lineHeight: 19, fontWeight: '600' },
-    surface: { gap: 10, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.panel },
+    meta: { ...numbers,letterSpacing:0.45,fontSize: 12, lineHeight: 19, fontWeight: '600' },
+    surface: { gap: 10, padding: 16, borderRadius: 16, backgroundColor: colors.panel },
     button: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', minHeight: 49, gap: 9,
       borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.accent },
     secondaryButton: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
@@ -108,7 +109,7 @@ function makeStyles(colors: Palette) {
     retry: { minHeight: 42, paddingHorizontal: 5, justifyContent: 'center' },
     retryText: { color: colors.text, fontSize: 13, fontWeight: '700' },
     segment: { flexDirection: 'row', gap: 3, padding: 4, borderRadius: 13,
-      borderWidth: 1, borderColor: colors.border, backgroundColor: colors.segment },
+      backgroundColor: colors.segment },
     segmentItem: { flex: 1, minHeight: 41, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 7 },
     segmentSelected: { backgroundColor: colors.segmentSelected },
     segmentLabel: { color: colors.muted, fontSize: 13, lineHeight: 19, fontWeight: '700', textAlign: 'center' },
@@ -156,7 +157,7 @@ export function Header({ title, onBack, right }: { title: string; onBack: () => 
   const s = useStyles();
   return <View style={s.header}>
     <IconButton icon={ArrowLeft} label="返回" onPress={onBack} />
-    <Text accessibilityRole="header" numberOfLines={1} style={s.headerTitle}>{title}</Text>
+    <Text accessibilityRole="header" numberOfLines={2} style={[s.headerTitle,title.length>12 && {fontSize:14,lineHeight:20}]}>{title}</Text>
     <View style={s.headerRight}>{right}</View>
   </View>;
 }
@@ -172,20 +173,21 @@ export function IconButton({ icon: Icon, label, onPress, disabled = false }: {
   </Pressable>;
 }
 
-export function Button({ label, onPress, icon: Icon, tone = 'primary', disabled = false, busy = false }: {
-  label: string; onPress: () => void; icon?: LucideIcon; tone?: 'primary' | 'secondary';
+export function Button({ label, onPress, icon: Icon, tone = 'primary', stage, disabled = false, busy = false }: {
+  label: string; stage?:string; onPress: () => void; icon?: LucideIcon; tone?: 'primary' | 'secondary';
   disabled?: boolean; busy?: boolean;
 }) {
   const colors = usePalette();
   const s = useStyles();
   const inactive = disabled || busy;
+  const longLabel = label.length>12;
   const secondary = tone === 'secondary';
   const tint = secondary ? colors.text : colors.ink;
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={{ disabled: inactive, busy }} disabled={inactive} onPress={onPress}
-    style={({ pressed }) => [s.button, secondary && s.secondaryButton, inactive && s.inactive, pressed && s.pressed]}>
-    {busy ? <ActivityIndicator size="small" color={tint} /> : Icon ? <Icon color={tint} size={18} strokeWidth={2} /> : null}
-    <Text style={[s.buttonLabel, { color: tint }]}>{label}</Text>
+    accessibilityState={{ disabled: inactive, busy }} disabled={inactive} onPress={()=>{vibrate(!secondary);onPress();}}
+    style={({ pressed }) => [s.button, longLabel && {paddingHorizontal:8}, secondary && s.secondaryButton, inactive && !busy && s.inactive, pressed && s.pressed]}>
+    {busy ? <Thread compact color={tint} stage={stage}/> : Icon ? <Icon color={tint} size={18} strokeWidth={2} /> : null}
+    {!(busy && stage) && <Text style={[s.buttonLabel, longLabel && {fontSize:13}, { color: tint }]}>{label}</Text>}
   </Pressable>;
 }
 
@@ -240,7 +242,7 @@ export function Segment<T extends string>({ options, value, onChange, disabled =
   const s = useStyles();
   return <View accessibilityRole="tablist" style={s.segment}>
     {options.map((option) => <Pressable key={option.value} accessibilityRole="tab"
-      accessibilityState={{ selected: option.value === value, disabled }} disabled={disabled} onPress={() => onChange(option.value)}
+      accessibilityState={{ selected: option.value === value, disabled }} disabled={disabled} onPress={() => {vibrate();onChange(option.value);}}
       style={({ pressed }) => [s.segmentItem, option.value === value && s.segmentSelected, pressed && s.pressed]}>
       <Text style={[s.segmentLabel, option.value === value && s.segmentLabelSelected]}>{option.label}</Text>
     </Pressable>)}
@@ -271,15 +273,6 @@ export function Sheet({ visible, title, onClose, onShow, busy = false, children 
 export function Loading({ message }: { message: string }) {
   const colors = usePalette();
   const s = useStyles();
-  const opacity = useRef(new Animated.Value(0.4)).current;
-  useEffect(() => {
-    const pulse = Animated.loop(Animated.sequence([1,0.4].map(toValue =>
-      Animated.timing(opacity,{toValue,duration:760,useNativeDriver:false}))));
-    pulse.start();
-    return () => pulse.stop();
-  }, [opacity]);
-  return <View style={s.loading}>
-    <Animated.Text style={{opacity,color:colors.gold,fontSize:22}}>─ ◇ ─</Animated.Text>
-    <Meta>{message}</Meta>
-  </View>;
+  const stage=message.includes('织叙')?'start':message.includes('档案')?'recap':'room';
+  return <View style={s.loading} accessibilityLabel={message}><Thread color={colors.gold} stage={stage}/></View>;
 }

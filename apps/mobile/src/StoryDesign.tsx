@@ -1,5 +1,6 @@
+import { Pressable, numbers } from './Interaction';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { privateStorage } from './api';
@@ -77,36 +78,6 @@ export function Motif({ id, small = false }: { id: string; small?: boolean }) {
         </G>
       </Svg>
     </View>
-  );
-}
-
-const waits: Record<string, string[]> = {
-  'line-two': ['列车驶入隧道，广播里响起电流声…', '车窗上的倒影慢了半拍…', '下一站的灯亮了起来…'],
-  reunion: ['有人把杯子轻轻放回桌上…', '正在核对各自记得的那一晚…', '走廊里的脚步声近了…'],
-  'midnight-archive': ['正在核对借阅凭条…', '灯下的纸页沙沙作响…', '正在整理各人的证词…'],
-};
-export function WaitingBeat({ id }: { id: string }) {
-  const [i, set] = useState(0);
-  const opacity = useRef(new Animated.Value(0.38)).current;
-  useEffect(() => {
-    const blink = Animated.loop(
-      Animated.sequence(
-        [1, 0.38].map((toValue) =>
-          Animated.timing(opacity, { toValue, duration: 880, useNativeDriver: Platform.OS !== 'web' }),
-        ),
-      ),
-    );
-    blink.start();
-    const timer = setInterval(() => set((n) => n + 1), 4400);
-    return () => {
-      blink.stop();
-      clearInterval(timer);
-    };
-  }, [opacity]);
-  return (
-    <Animated.Text style={{ color: paletteFor(id).accent, opacity, fontSize: 14 }}>
-      ◆ {(waits[id] ?? waits['midnight-archive'])[i % 3]}
-    </Animated.Text>
   );
 }
 
@@ -213,7 +184,7 @@ export function Tour({ targets, root }: { targets: Target[]; root: Target }) {
           borderRadius: 18,
         }}
       >
-        <Text style={{ color: '#503416', fontSize: 18, fontWeight: '700' }}>
+        <Text style={{ color: '#503416', ...numbers, fontSize: 18, fontWeight: '700' }}>
           {index + 1} / 4 {steps[index][0]}
         </Text>
         <Text style={{ fontSize: 15, lineHeight: 23, color: '#403A30' }}>{steps[index][1]}</Text>
