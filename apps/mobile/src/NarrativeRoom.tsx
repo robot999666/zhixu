@@ -27,7 +27,7 @@ const quickPhrases: readonly { id: QuickPhraseId; label: string }[] = [
   { id: 'hold', label: '先别碰' },
   { id: 'here', label: '我到了' },
   { id: 'noticed', label: '我有发现' },
-  { id: 'submit', label: '该递交了' },
+  { id: 'submit', label: '快提交，时间要到了' },
   { id: 'ready', label: '我已就绪' },
   { id: 'thanks', label: '辛苦了' },
   { id: 'question', label: '这里不对' },
@@ -284,12 +284,12 @@ export function NarrativeRoom({
           <View style={n.timer}>
             {resolving ? <ActivityIndicator size="small" color={colors.gold} /> : <Clock3 size={15} color={seconds < 30 ? colors.error : colors.dim} />}
             <Text style={[n.timerText, seconds < 30 && !resolving && { color: colors.error }]}>
-              {resolving ? '有人还在写' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
+              {ended ? '已结束' : resolving ? '结算中' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
             </Text>
           </View>
         </View>
         <View style={n.sceneLine}>
-          <Text style={n.sceneKicker}>第 {narrative?.act ?? room.turn} 幕 · {time}</Text>
+          <Text style={[n.sceneKicker, chapter && {color:accent}]}>第 {narrative?.act ?? room.turn} 幕 · {time}</Text>
           <Text numberOfLines={1} style={n.scenePlace}>{place}</Text>
         </View>
       </View>
@@ -351,12 +351,12 @@ export function NarrativeRoom({
           <ChevronRight size={16} color={colors.dim} />
         </Pressable>
 
-        {ended ? <Button label="查看这一夜" icon={BookOpen} onPress={onRecap} />
+        {ended ? <Button label="查看对局回顾" icon={BookOpen} onPress={onRecap} />
           : submitted || resolving ? <View style={n.quietStatus}>
             {resolving ? <ActivityIndicator size="small" color={colors.gold} /> : <Clock3 size={17} color={colors.dim} />}
             <Text style={n.quietStatusText}>{resolving ? '现场正在回应你们的行动' : `行动已写下 · ${collected} / ${room.capacity} 人`}</Text>
           </View>
-          : <View style={n.composer}>
+          : <View style={[n.composer, chapter && {backgroundColor:palette.panel}]}>
             <TextInput value={draft.text} onChangeText={update} multiline maxLength={500} editable={canWrite}
               placeholder="我想……" placeholderTextColor={colors.dim} selectionColor={colors.gold}
               style={n.input} accessibilityLabel="写下本轮行动"
