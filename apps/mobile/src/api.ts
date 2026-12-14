@@ -15,6 +15,7 @@ export class ApiError extends Error {
 }
 
 export type ApiMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+// Wire protocol is pinned independently of Android patch releases.
 export const clientVersion = '1.2.0';
 
 export async function api<T>(

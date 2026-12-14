@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2.0-97583D?style=flat-square" alt="version">
+  <img src="https://img.shields.io/badge/version-1.2.1-97583D?style=flat-square" alt="version">
   <img src="https://img.shields.io/badge/platform-Android-27251F?style=flat-square" alt="Android">
   <img src="https://img.shields.io/badge/server-Node.js%2024-294033?style=flat-square" alt="Node.js">
   <img src="https://img.shields.io/badge/license-MIT-CFC1A8?style=flat-square" alt="MIT">
@@ -21,7 +21,7 @@
 
 ## v1.2.0 · 今晚玩哪一部？
 
-[下载 Android 正式版（arm64）](https://github.com/robot999666/zhixu/releases/download/v1.2.0/zhixu-release-1.2.0.apk) · [版本说明](./docs/release-1.2.0.md) · [界面与试玩记录](./docs/ui-verification-1.2.0.md)
+[下载 Android 正式版（arm64）](https://github.com/robot999666/zhixu/releases/download/v1.2.1/zhixu-release-1.2.1.apk) · [版本说明](./docs/release-1.2.0.md) · [界面与试玩记录](./docs/ui-verification-1.2.0.md)
 
 | 剧本 | 特色 | 预计时长 |
 | --- | --- | --- |

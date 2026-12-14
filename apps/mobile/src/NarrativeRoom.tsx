@@ -204,11 +204,40 @@ export function NarrativeRoom({
     enabled: !!selectedAct,
   });
 
-  useEffect(() => {
-    const subscription = Keyboard.addListener('keyboardDidShow', () => {
-      feed.current?.scrollToEnd({ animated: true });
+  // The header and safe area sit outside this view. Measure the unpadded
+  // parent in window coordinates so adjustResize never adds a second inset.
+  const [overlap, setOverlap] = useState(0);
+  const [compact, setCompact] = useState(false);
+  const keyboardTop = useRef<number | null>(null);
+  function measureKeyboard() {
+    const top = keyboardTop.current;
+    if (top === null) return;
+    root.current?.measureInWindow((_, y, _width, height) => {
+      if (keyboardTop.current !== top || !height) return;
+      const inset = Math.max(0, Math.ceil(y + height - top));
+      setOverlap(inset);
+      setCompact(height - inset < 360);
     });
-    return () => subscription.remove();
+  }
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = (screenY: number) => {
+      keyboardTop.current = screenY;
+      measureKeyboard();
+    };
+    const shown = Keyboard.addListener('keyboardDidShow', e => show(e.endCoordinates.screenY));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardTop.current = null;
+      setOverlap(0);
+      setCompact(false);
+    });
+    const current = Keyboard.metrics();
+    if (current) show(current.screenY);
+    return () => {
+      keyboardTop.current = null;
+      shown.remove();
+      hidden.remove();
+    };
   }, []);
 
   useEffect(() => {
@@ -290,8 +319,9 @@ export function NarrativeRoom({
   }[narrative.decision] : null;
 
   return <ThemeProvider value={palette}>
-    <View ref={root} collapsable={false} style={styles.flex}>
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <View ref={root} onLayout={measureKeyboard} collapsable={false} style={styles.flex}>
+    <KeyboardAvoidingView style={[styles.flex, { paddingBottom: overlap }]}
+      enabled={Platform.OS === 'ios'} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[n.sceneBar,{backgroundColor:palette.canvas,borderBottomColor:palette.border}]}>
         <View style={n.sceneTop}>
           <Pressable ref={profile} collapsable={false} accessibilityRole="button" accessibilityLabel={identityLabel}
@@ -311,11 +341,11 @@ export function NarrativeRoom({
             </Text>
           </View>
         </View>
-        <View style={n.sceneLine}>
+        {!compact && <View style={n.sceneLine}>
           <Text style={[n.sceneKicker, chapter && {color:accent}]}>第 {narrative?.act ?? room.turn} 幕 · {time}</Text>
           <Text numberOfLines={1} style={n.scenePlace}>{place}</Text>
-        </View>
-        {!!narrative && !ended && <Pressable accessibilityRole="button" accessibilityState={{expanded:secretOpen}}
+        </View>}
+        {!compact && !!narrative && !ended && <Pressable accessibilityRole="button" accessibilityState={{expanded:secretOpen}}
           onPress={()=>{tick();setSecretOpen(!secretOpen);}} style={({pressed})=>[n.secret,pressed&&tapped]}>
           <View style={styles.row}>
             <LockKeyhole size={13} color={amber}/>
@@ -334,7 +364,7 @@ export function NarrativeRoom({
           <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill} colors={[palette.canvas+'1C',palette.canvas+'77',palette.canvas+'00']} locations={[0,0.45,1]}/>
         </>}
         <ScrollView ref={feed} contentContainerStyle={n.feed} keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets>
+          keyboardDismissMode="on-drag">
           <Banner message={error} retry={retry} />
           {!room.history.length && <View style={n.opening}>
             {!chapter && <Text style={n.openingTitle}>{room.scene.title}</Text>}
@@ -378,7 +408,7 @@ export function NarrativeRoom({
       </ImageBackground>
 
       <View style={[n.bottom,{backgroundColor:palette.canvas,borderTopColor:palette.border}]}>
-        <Pressable ref={discussion} collapsable={false} accessibilityRole="button" onPress={() => setCommentsOpen(true)}
+        {!compact && <Pressable ref={discussion} collapsable={false} accessibilityRole="button" onPress={() => setCommentsOpen(true)}
           style={({ pressed }) => [n.commentDock, pressed && styles.pressed]}>
           <MessageCircle size={17} color={unread ? colors.gold : colors.dim} />
           <Text numberOfLines={1} style={n.commentDockText}>
@@ -387,7 +417,7 @@ export function NarrativeRoom({
           {!ended && <Text style={{color:palette.accent,fontSize:12,fontVariant:['tabular-nums']}}>{collected}/{room.capacity} 人已写</Text>}
           {unread > 0 && <View style={n.unread}><Text style={n.unreadText}>{unread}</Text></View>}
           <ChevronRight size={16} color={colors.dim} />
-        </Pressable>
+        </Pressable>}
 
         {ended ? <Button label="查看对局回顾" icon={BookOpen} onPress={onRecap} />
           : submitted || resolving ? <View style={n.quietStatus}>
