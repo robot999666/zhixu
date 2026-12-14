@@ -14,11 +14,11 @@ if (endpoint.protocol !== 'https:'
 const config: ExpoConfig = {
   name: '织叙',
   slug: 'zhixu',
-  version: '1.2.1',
+  version: '1.3.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
-  android: { package: 'org.midnightarchive.playtest', versionCode: 9, softwareKeyboardLayoutMode: 'resize' },
-  plugins: ['expo-secure-store', './plugins/with-zhixu-launch.js'],
+  android: { package: 'org.midnightarchive.playtest', versionCode: 10, softwareKeyboardLayoutMode: 'resize' },
+  plugins: ['expo-secure-store', './plugins/with-zhixu-launch.js', './plugins/with-ime.js'],
   extra: { apiBaseUrl: endpoint.origin },
 };
 

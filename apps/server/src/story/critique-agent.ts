@@ -65,7 +65,8 @@ export function createCriticAgent(options: import('./model.js').ModelResolverOpt
         .map((id) => ({ id, title: v2Evidence[id as keyof typeof v2Evidence].title })),
     };
     const result = await session.request('referee', 1, criticPrompt, payload);
-    const parsed = semanticSchema.safeParse(parse(result.content));
+    const raw=parse(result.content);
+    const parsed = semanticSchema.safeParse(Array.isArray(raw)?{violations:raw}:raw);
     return { violations: parsed.success ? parsed.data.violations : null, usage: session.usage, failure: result.failure };
   }
 

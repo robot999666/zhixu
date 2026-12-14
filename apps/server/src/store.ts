@@ -92,10 +92,9 @@ const conflict = (code: string, message: string) => new GameError(409, code, mes
 const roomColumns = `r.*, (SELECT count(*) FROM members WHERE room_id = r.id AND hidden_at IS NULL) AS player_count`;
 const migrations = [
   '001-initial.sql', '002-action-feedback.sql', '003-v2-action-results.sql', '004-room-comments.sql',
-  '005-v1-records.sql',
+  '005-v1-records.sql', '006-turn-budget.sql',
 ];
-const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const rolls = () => Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
+const rolls = () => String(randomInt(10000)).padStart(4,'0');
 const subtitleFirst = '墨夜笺灯微纸旧雨尘灯影';
 const subtitleSecond = '澜笺灯序烬语雾迹卷案';
 const subtitlePairs = new Set([
@@ -264,7 +263,7 @@ export class GameStore {
       const insert = this.db.prepare(`INSERT INTO rooms
         (id, code, host_id, capacity, scenario_id, scenario_version, scenario_title, default_subtitle,
           phase, story_state, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'WAITING', ?, ?) ON CONFLICT(code) DO NOTHING`);
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'WAITING', ?, ?) ON CONFLICT DO NOTHING`);
       const story = version === 3 ? v3Scenario
         : version === 2 ? v2Scenario : scenario;
       const state = JSON.stringify({
@@ -286,11 +285,10 @@ export class GameStore {
 
   isNewRoom(id:string){return isEdition(this.room(id)?.scenario_id??'');}
 
-  join(code: string, user: PlayerIdentity, now: number, multi=true) {
+  join(code: string, user: PlayerIdentity, now: number) {
     return this.db.transaction(() => {
-      const room = this.db.prepare(`SELECT ${roomColumns} FROM rooms r WHERE code = ?`).get(code) as RoomRow | undefined;
+      const room = this.db.prepare(`SELECT ${roomColumns} FROM rooms r WHERE code = ? AND phase != 'ENDED'`).get(code) as RoomRow | undefined;
       if (!room) throw notFound();
-      if(!multi && isEdition(room.scenario_id)) throw new GameError(426,'CLIENT_UPDATE_REQUIRED','请升级后加入新剧本。');
       if (this.isMember(room.id, user.id)) return { roomId: room.id, changed: false };
       if (room.phase !== 'WAITING' || room.player_count >= room.capacity) {
         throw conflict('ROOM_UNAVAILABLE', '房间已满或对局已开始。');
@@ -554,6 +552,19 @@ export class GameStore {
     return { state: storyState(room), turnNumber: room.turn, actions, recentPublicSummaries: recent.reverse(), deadlineAt: pending.deadlineAt };
   }
 
+  reserveTurn(pending: PendingTurn, now: number) {
+    const day = new Date(now + 8 * 3600000).toISOString().slice(0,10);
+    return this.db.transaction(() => {
+      if (this.db.prepare('SELECT 1 FROM model_turns WHERE room_id=? AND turn=?').get(pending.roomId,pending.turn)) return true;
+      const players = this.members(pending.roomId);
+      const used = this.db.prepare('SELECT COUNT(*) FROM model_turns WHERE day=? AND user_id=?').pluck();
+      if (Number(used.get(day,'*'))>=600 || players.some(m=>Number(used.get(day,m.user_id))>=100)) return false;
+      const add = this.db.prepare('INSERT INTO model_turns VALUES (?,?,?,?)');
+      for (const user of ['*',...players.map(m=>m.user_id)]) add.run(day,pending.roomId,pending.turn,user);
+      return true;
+    }).immediate();
+  }
+
   countAttempt(pending: PendingTurn, phase: AttemptPhase, now: number, reviewed = false) {
     const column = phase === 'referee' ? 'referee_attempts' : 'narration_attempts';
     const limit = phase === 'referee' ? (reviewed ? 4 : 2) : 1;
@@ -635,7 +646,7 @@ export class GameStore {
       const result = row.result_json ? fromJson<V2ActionResult>(row.result_json) : null;
       const outcome: SharedAction['outcome'] = !row.text ? 'skipped'
         : result?.kind === 'partial' ? 'partial'
-          : result?.kind === 'blocked' || result?.kind === 'refuse' || result?.kind === 'defer' ? 'blocked'
+          : result?.kind === 'blocked' || result?.kind === 'refuse' || result?.kind === 'defer' ? result.kind
             : 'applied';
       return {
         userId: row.user_id,

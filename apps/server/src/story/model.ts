@@ -184,8 +184,10 @@ export function createModelClient(options: ModelResolverOptions) {
         headers: { Authorization: `Bearer ${options.apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: options.model,
+          ...(/^(deepseek-v4|qwen4)/.test(options.model) && { enable_thinking:false }),
           messages: [
-            { role: 'system', content: prompt.instructions },
+            { role: 'system', content: prompt.instructions + (options.jsonMode === 'schema' ? '' :
+                '\n只返回一个合法 JSON 对象。以下是 JSON Schema，返回实例，禁止复述 schema、解释、markdown 和顶层数组。\n' + JSON.stringify(prompt.schema)) },
             { role: 'user', content: JSON.stringify(facts) },
           ],
           max_tokens: prompt.maxCompletionTokens,
@@ -195,6 +197,7 @@ export function createModelClient(options: ModelResolverOptions) {
         }),
       });
       if (!response.ok) {
+        console.warn(JSON.stringify({ event:'model_http_error', stage:prompt.name, status:response.status }));
         void response.body?.cancel().catch(() => undefined);
         if (response.status === 408) return emptyResult(true, 'provider_timeout');
         if (response.status === 429) return emptyResult(true, 'provider_rate_limited');

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2.1-97583D?style=flat-square" alt="version">
+  <img src="https://img.shields.io/badge/version-1.3.0-97583D?style=flat-square" alt="version">
   <img src="https://img.shields.io/badge/platform-Android-27251F?style=flat-square" alt="Android">
   <img src="https://img.shields.io/badge/server-Node.js%2024-294033?style=flat-square" alt="Node.js">
   <img src="https://img.shields.io/badge/license-MIT-CFC1A8?style=flat-square" alt="MIT">
@@ -19,17 +19,17 @@
 
 > 不是轮流读选项，而是几个人共同写出一段悬疑小说。
 
-## v1.2.1 · 输入与回合审校
+## v1.3.0 · 自由行动与四位房间码
 
-Android 输入行动时按屏幕实际遮挡高度避让键盘。协议沿用 1.2.0。
+Android 通过原生窗口边距避让软键盘，支持多行输入。加入房间时填写四位数字，包括开头的零。HTTP 和 Socket.IO 都要求 1.3.0。
 
 三个当前剧本通过 Workflow 进入同一套 reviewedTurn 流程。Harness 控制裁决、审校、修订、旁白与结束之间的转换。模型模式下，裁判提出判断，审校员结合确定性规则和按需语义复核检查判断。允许一次修订，复审仍不通过时回到本地规则。每回合裁决与审校合计最多四次模型请求，另有一次公开旁白请求，均受同一回合截止时间约束。
 
-《午夜档案室》保留 V3 事实与证物裁决。另两本由模型识别自由调查对象，服务器掌管公开证物、协作、离场、道歉和结局。旁白只接收公开信息，结局跳过旁白。旧版存档仍使用原版本流程。
+《午夜档案室》保留 V3 事实与证物裁决。另两本由模型识别自由调查对象，服务器掌管公开证物、协作、离场、道歉和结局。旁白只接收公开信息，结局跳过旁白。测试服已切换到独立新库，旧版客户端需更新后登录。
 
-## v1.2.0 · 今晚玩哪一部？
+## 今晚玩哪一部？
 
-[下载 Android 正式版（arm64）](https://github.com/robot999666/zhixu/releases/download/v1.2.1/zhixu-release-1.2.1.apk) · [版本说明](./docs/release-1.2.0.md) · [界面与试玩记录](./docs/ui-verification-1.2.0.md)
+[下载 Android 正式版（arm64）](https://github.com/robot999666/zhixu/releases/download/v1.3.0/zhixu-release-1.3.0.apk) · [版本说明](./docs/release-1.3.0.md)
 
 | 剧本 | 特色 | 预计时长 |
 | --- | --- | --- |
@@ -77,7 +77,9 @@ Android 输入行动时按屏幕实际遮挡高度避让键盘。协议沿用 1.
 
 ```bash
 corepack pnpm install
+$env:ZHIXU_TEST_PASSWORD = Read-Host -MaskInput '本地测试密码'
 node scripts/dev-accounts.mjs
+Remove-Item Env:ZHIXU_TEST_PASSWORD
 ```
 
 终端一，启动服务端：
@@ -96,11 +98,11 @@ $env:EXPO_PUBLIC_API_BASE_URL = 'https://你的地址:9443'
 corepack pnpm dev:mobile
 ```
 
-本地默认账号为 `player01` 至 `player10`，密码规则见 `scripts/dev-accounts.mjs`（`player01–player05` 为开发账号，`player06–player10` 为内测账号）。它们只用于本地开发与内测。
+生成 20 个独立加盐的测试账号。生成器拒绝覆盖已有文件。新部署使用空数据库，旧数据须单独备份。
 
 ## 简洁部署
 
-1. 创建最多十个测试账号配置，并把服务端环境变量写入 `.env`。未接模型时使用 `GAME_MODE=mock` 即可完整体验。
+1. 创建5–20 个测试账号配置，并把服务端环境变量写入 `.env`。未接模型时使用 `GAME_MODE=mock` 即可完整体验。
 2. 构建服务端镜像：
 
 ```bash

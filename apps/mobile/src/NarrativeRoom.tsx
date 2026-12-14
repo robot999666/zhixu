@@ -132,6 +132,7 @@ function StoryTurn({ event, latest }: { event: RoomSnapshot['history'][number]; 
     {!!privateText && <View style={n.privateNote}>
       <View style={n.privateHead}><Eye size={14} color={colors.gold} /><Text style={n.privateLabel}>只有你知道</Text></View>
       <Text selectable style={n.privateText}>{privateText}</Text>
+      {event.ownResult?.degraded && <Text style={n.privateLabel}>本次由本地规则推演</Text>}
     </View>}
     {event.ownClues.map((clue) => <View key={clue.id} style={n.clueNote}>
       <Text style={n.clueTitle}>{clue.title}</Text>
@@ -204,42 +205,9 @@ export function NarrativeRoom({
     enabled: !!selectedAct,
   });
 
-  // The header and safe area sit outside this view. Measure the unpadded
-  // parent in window coordinates so adjustResize never adds a second inset.
-  const [overlap, setOverlap] = useState(0);
+  // Native WindowInsets resize the available space, including IME candidate rows.
   const [compact, setCompact] = useState(false);
-  const keyboardTop = useRef<number | null>(null);
-  function measureKeyboard() {
-    const top = keyboardTop.current;
-    if (top === null) return;
-    root.current?.measureInWindow((_, y, _width, height) => {
-      if (keyboardTop.current !== top || !height) return;
-      const inset = Math.max(0, Math.ceil(y + height - top));
-      setOverlap(inset);
-      setCompact(height - inset < 360);
-    });
-  }
-  useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    const show = (screenY: number) => {
-      keyboardTop.current = screenY;
-      measureKeyboard();
-    };
-    const shown = Keyboard.addListener('keyboardDidShow', e => show(e.endCoordinates.screenY));
-    const hidden = Keyboard.addListener('keyboardDidHide', () => {
-      keyboardTop.current = null;
-      setOverlap(0);
-      setCompact(false);
-    });
-    const current = Keyboard.metrics();
-    if (current) show(current.screenY);
-    return () => {
-      keyboardTop.current = null;
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
-
+  const [short, setShort] = useState(false);
   useEffect(() => {
     if (commentsOpen && comments.length) setLastSeenComment(comments.at(-1)!.id);
   }, [comments.length, commentsOpen]);
@@ -319,10 +287,10 @@ export function NarrativeRoom({
   }[narrative.decision] : null;
 
   return <ThemeProvider value={palette}>
-    <View ref={root} onLayout={measureKeyboard} collapsable={false} style={styles.flex}>
-    <KeyboardAvoidingView style={[styles.flex, { paddingBottom: overlap }]}
+    <View ref={root} onLayout={({nativeEvent:{layout}})=>{setCompact(layout.height<375);setShort(layout.height<215);}} collapsable={false} style={styles.flex}>
+    <KeyboardAvoidingView style={styles.flex}
       enabled={Platform.OS === 'ios'} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={[n.sceneBar,{backgroundColor:palette.canvas,borderBottomColor:palette.border}]}>
+      <View style={[n.sceneBar,short && {display:'none'},{backgroundColor:palette.canvas,borderBottomColor:palette.border}]}>
         <View style={n.sceneTop}>
           <Pressable ref={profile} collapsable={false} accessibilityRole="button" accessibilityLabel={identityLabel}
             onPress={() => { tick(); setRecordTab('now'); setSelectedAct(null); setSelectedPerson(null); setRecordsOpen(true); }}
@@ -428,9 +396,9 @@ export function NarrativeRoom({
               <Text accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden
                 style={[n.input,{position:'absolute',opacity:0,width:'100%'}]}
                 onLayout={({nativeEvent})=>resize(nativeEvent.layout.height)}>{draft.text+'\u200b'}</Text>
-              <Animated.View style={{height:inputHeight,maxHeight:112}}><TextInput value={draft.text} onChangeText={update} multiline maxLength={500} editable={canWrite}
+              <Animated.View style={{height:inputHeight,maxHeight:short?68:112}}><TextInput value={draft.text} onChangeText={update} multiline maxLength={500} editable={canWrite}
                 placeholder="我想……" placeholderTextColor={palette.muted} selectionColor={accent}
-                style={[n.input,{height:'100%',maxHeight:112}]} accessibilityLabel="写下本轮行动"
+                style={[n.input,{height:'100%',maxHeight:short?68:112}]} accessibilityLabel="写下本轮行动"
                 onFocus={() => {setSecretOpen(false);setTimeout(() => feed.current?.scrollToEnd({ animated: true }), 120);}} /></Animated.View>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="提交行动" disabled={!draft.text.trim() || sendAction.isPending}

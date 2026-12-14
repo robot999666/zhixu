@@ -25,9 +25,9 @@ for (const id of ['line-two', 'reunion'] as const) {
     };
     const rejected = { violations: [{ dimension: 'fact_consistency', diagnosis: '更正目标' }] };
     const queue: unknown[] = [
-      { items: [0] },
+      { entries:[{roleId, intent:'inspect',item:0,observation:''}] },
       rejected,
-      { items: [1] },
+      { entries:[{roleId, intent:'inspect',item:1,observation:''}] },
       { violations: [] },
       { line: '走廊传来一阵轻微的脚步声。' },
     ];
@@ -58,7 +58,7 @@ for (const id of ['line-two', 'reunion'] as const) {
     assert(!requests[4].includes(input.actions[0].text));
     assert.deepEqual(result.state.chapter?.known[roleId], [1]);
     assert.deepEqual(result.usage, { inputTokens: 50, outputTokens: 15 });
-    queue.push({ items: [0] }, rejected, { items: [0] }, rejected);
+    queue.push({ entries:[{roleId, intent:'inspect',item:0,observation:''}] }, rejected, { entries:[{roleId, intent:'inspect',item:0,observation:''}] }, rejected);
     const fallback = await p.run(input, () => true);
     assert.equal(fallback.mode, 'fallback');
     assert.deepEqual(fallback.state, p.runMock(input).state);

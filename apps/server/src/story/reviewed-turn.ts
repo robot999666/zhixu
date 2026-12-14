@@ -16,7 +16,11 @@ export function reviewedTurn<T>(version: string, agents: Agents<T>, revisions = 
   return {
     version,
     runMock: (input) => agents.settle(input),
-    fallback: (input, reason) => ({ ...agents.settle(input), mode: 'fallback', downgradeReason: reason }),
+    fallback(input,reason) {
+      const out=agents.settle(input);
+      for (const row of out.actionResults??[]) row.result.degraded=true;
+      return {...out,mode:'fallback',downgradeReason:reason};
+    },
     async run(input, gate) {
       const harness = createHarness().advance({ type: 'actions_collected' });
       let revisionsLeft = revisions;

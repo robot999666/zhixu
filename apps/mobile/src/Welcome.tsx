@@ -26,7 +26,7 @@ const roomStatus = {
 } satisfies Record<RoomSummary['phase'], { status: string; action: string }>;
 
 function normalizeCode(value: string) {
-  return value.normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return value.normalize('NFKC').replace(/\s/g, '');
 }
 
 export function LoginScreen({ error, busy, onLogin }: {
@@ -62,7 +62,7 @@ export function LoginScreen({ error, busy, onLogin }: {
   return <SafeAreaView style={styles.page}>
     <Image accessible={false} source={lobbyTexture} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:'100%',height:'100%',opacity:0.11}]}/>
     <LinearGradient pointerEvents="none" colors={['#F5EFE300','#F5EFE3AD','#F5EFE32B']} style={StyleSheet.absoluteFill}/>
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={styles.fill} enabled={Platform.OS==='ios'} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loginScroll}
         showsVerticalScrollIndicator={false}>
         <View style={styles.loginFrame}>
@@ -205,7 +205,9 @@ export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh
 
   function updateCode(value: string) {
     sheetRevision.current++;
-    setCode(normalizeCode(value).slice(0, 6));
+    const digits = normalizeCode(value);
+    if (/^\d{0,4}$/.test(digits)) setCode(digits);
+    else { setCode(''); setPasteError('请输入四位数字房间码。'); return; }
     setPasteError('');
     setSheetFailed(false);
   }
@@ -216,7 +218,7 @@ export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh
       const pasted = normalizeCode(await Clipboard.getStringAsync());
       if (revision !== sheetRevision.current) return;
       if (!joinRoomSchema.safeParse({ code: pasted }).success) {
-        setPasteError('剪贴板中没有有效的六位房间码。');
+        setPasteError('剪贴板中没有有效的四位数字房间码。');
         return;
       }
       updateCode(pasted);
@@ -350,11 +352,11 @@ export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh
                 <Text style={styles.fieldLabel}>房间码</Text>
                 <View style={[styles.lobbyActions, stacked && styles.column]}>
                   <View style={[styles.fieldFrame, !stacked && styles.fill, codeFocused && styles.fieldFocused]}>
-                    <TextInput ref={codeInput} value={code} onChangeText={updateCode} accessibilityLabel="六位房间码"
-                      editable={!locked} autoCapitalize="characters" autoCorrect={false} autoComplete="off"
+                    <TextInput ref={codeInput} value={code} onChangeText={updateCode} accessibilityLabel="四位数字房间码"
+                      editable={!locked} keyboardType="number-pad" autoCorrect={false} autoComplete="off"
                       returnKeyType="go" onSubmitEditing={() => void submitSheet()}
                       onFocus={() => setCodeFocused(true)} onBlur={() => setCodeFocused(false)}
-                      placeholder="六位字母或数字" placeholderTextColor={colors.dim}
+                      placeholder="四位数字" placeholderTextColor={colors.dim}
                       selectionColor={colors.gold} style={[styles.input, styles.codeInput]} />
                   </View>
                   <Button label="粘贴" icon={ClipboardPaste} tone="secondary" disabled={locked} onPress={() => void paste()} />

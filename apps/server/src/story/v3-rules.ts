@@ -78,8 +78,9 @@ function applyRuling(
   const action = input.actions.find((candidate) => candidate.roleId === role);
   if (!action?.text) return;
   const deferred = ruling.irreversible && !confirmed;
-  if (!deferred && ruling.moveTo) state.world.locations[role] = ruling.moveTo as LocationId;
-  if (!deferred) {
+  const canApply = !deferred && ruling.outcome !== 'blocked' && ruling.outcome !== 'defer';
+  if (canApply && ruling.moveTo) state.world.locations[role] = ruling.moveTo as LocationId;
+  if (canApply) {
     for (const id of ruling.learnedFactIds as FactId[]) {
       if (Object.hasOwn(v2Facts, id)) addFact(state, role, id, input.turnNumber);
     }
@@ -137,8 +138,9 @@ function applyRuling(
       ? `${ruling.privateText}\n\n这件事会改变现场留下的材料或记录。如果你已经想清楚，请在下一轮明确写下“确认执行”。`
       : ruling.privateText,
   };
-  if (ruling.publicBeat) publicBeats.push(ruling.publicBeat);
-  if (!ruling.publicBeat && ruling.moveTo && !deferred) {
+  if(deferred)publicBeats.push(roleName(role)+'停下来，等最后一次确认。');
+  else if (ruling.publicBeat) publicBeats.push(ruling.publicBeat);
+  if (!ruling.publicBeat && ruling.moveTo && canApply) {
     publicBeats.push(`${roleName(role)}走到了${v3LocationCopy[ruling.moveTo].split('。')[0]}。`);
   }
 }
@@ -154,7 +156,14 @@ function resolveEnding(state: V2State) {
   if (established('F9') && exact('redacted') >= 2) return v2Scenario.endings.redacted;
   if (exact('seal') >= 2 && (original && !original.destroyed || state.evidence['cabinet-copy'])) return v2Scenario.endings.sealed;
   if (original?.destroyed && !established('F9') && !established('F10')) return v2Scenario.endings.ash;
-  return v2Scenario.endings.undetermined;
+  const missing=[
+    !established('F9') && '当年的责任还缺独立佐证',
+    !established('F10') && '换册时间线未能交叉核实',
+    !state.submitted && '窗口没有收到原件',
+    Math.max(exact('seal'),exact('publish'),exact('redacted'))<2 && '还没有两人提出一致的处理意见'
+  ].filter(Boolean);
+  const ending=v2Scenario.endings.undetermined;
+  return {...ending,text:ending.text+'\n\n这一局留下的缺口：'+(missing.join('，')||'证物和处理意见尚不能相互印证')+'。'};
 }
 
 function endingReveals(endingId: string) {

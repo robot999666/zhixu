@@ -170,6 +170,10 @@ export interface Chapter {
   exits: string[];
   votes: string[];
   log: Record<string, string[]>;
+  experiments?: Record<string,string>;
+  mood?: Record<string,string>;
+  stalled?: Record<string,number>;
+  trust?: number;
 }
 export function chapter(id: Edition, size: number): Chapter {
   return {
@@ -186,7 +190,7 @@ export function chapter(id: Edition, size: number): Chapter {
     ticking: false,
     exits: [],
     votes: [],
-    log: {},
+    log: {}, experiments:{}, mood:{}, stalled:{}, trust:0,
   };
 }
 export const train = (s: Chapter) => s.id === 'line-two';
@@ -332,15 +336,16 @@ export function chapterView(
           text: s.confessed.includes(x.id) ? x.secret : x.description,
         })),
     },
-    objectives: [d.goals[act(s)], progress],
+    objectives: [d.goals[act(s)], progress + (!train(s) ? ' · ' + ((s.trust??0)>1?'有人愿意接话':(s.trust??0)<0?'互相戒备':'仍在试探'):'')],
+
     openQuestions: [hint[Math.min(3, act(s) + (last(s) && !s.open.length ? 1 : 0))]],
     glossary: [],
     decision: null,
-    notes: known.map((i) => ({
+    notes: [...(s.log[r]??[]).slice(-3).reverse().map((text,i)=>({id:'memory-'+i,title:train(s)?'跨循环记忆':'个人记忆',text})),...known.map((i) => ({
       id: String(i),
       title: (s.open.includes(i) ? '公开 · ' : '仅你 · ') + d.clues[i][1],
       text: d.clues[i][2],
-    })),
+    }))],
     items:
       s.ticket === r
         ? [{ id: 'pass', title: '08:31 旧票', text: '闪灯时在车尾刷票，本轮有效。', mine: true }]

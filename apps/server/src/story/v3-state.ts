@@ -109,6 +109,10 @@ export function projectV3(
     discovered('F6') || discovered('F7') ? '原件的位置已经浮出，继续补齐能复核的时间线。' : v3Objectives[1],
     stance ? '你已写下处理意见，窗口关闭前仍可修改。' : v3Objectives[2],
   ];
+  if(state.act>=4){
+    const remaining=state.maxActs-state.act+1;
+    objectives.unshift('还有'+remaining+'次行动。'+(stance?'确认你的处理意见，问问同伴是否愿意共同签字。':'向同伴说明准备封存、脱敏还是公开。只有记录处理意见，窗口才能按你们的决定办理。'));
+  }
   const openQuestions = [
     discovered('F9') ? '谁让死者替活人背了记录？' : '旧事故里被涂掉的名字是谁？',
     discovered('F7') ? '谁有权把 D-09 送进待销毁通道？' : '被换下的原件还在馆里吗？',

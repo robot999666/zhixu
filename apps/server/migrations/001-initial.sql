@@ -1,6 +1,6 @@
 CREATE TABLE rooms (
   id TEXT PRIMARY KEY,
-  code TEXT NOT NULL UNIQUE,
+  code TEXT NOT NULL CHECK (code GLOB '[0-9][0-9][0-9][0-9]'),
   host_id TEXT NOT NULL,
   capacity INTEGER NOT NULL CHECK (capacity BETWEEN 2 AND 4),
   scenario_id TEXT NOT NULL,

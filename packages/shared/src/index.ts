@@ -9,7 +9,7 @@ export const storyVersionSchema = z.union([z.literal(2), z.literal(3)]);
 export const createRoomSchema = z.object({
   capacity: capacitySchema, storyVersion: storyVersionSchema.optional(), handlerMode: handlerModeSchema.optional(),
 }).strict();
-export const joinRoomSchema = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6}$/) }).strict();
+export const joinRoomSchema = z.object({ code: z.string().trim().regex(/^[0-9]{4}$/) }).strict();
 export const selectRoleSchema = z.object({ roleId: z.string().min(1).max(64) }).strict();
 export const selectScriptSchema = z.object({ scriptId: z.string().min(1).max(64) }).strict();
 export const roomTitleSchema = z.object({ suffix: z.string().trim().max(24).nullable() }).strict();
@@ -23,7 +23,7 @@ export const roomIdSchema = z.object({ roomId: z.string().min(1).max(64) }).stri
 export const revisionSchema = roomIdSchema.extend({ revision: z.number().int().nonnegative() });
 
 export const roomSummarySchema = z.object({
-  id: z.string(), code: z.string(), capacity: capacitySchema, phase: phaseSchema,
+  id: z.string(), code: z.string().regex(/^[0-9]{4}$/), capacity: capacitySchema, phase: phaseSchema,
   scenarioTitle: z.string(), playerCount: z.number().int(), updatedAt: z.number(),
   scriptId: z.string(), scriptTitle: z.string(), displayTitle: z.string(),
   titleSuffix: z.string().nullable(), scriptSelected: z.boolean(), canExport: z.boolean(), canDelete: z.boolean(),
@@ -162,7 +162,7 @@ export const snapshotSchema = roomSummarySchema.extend({
 });
 export const sharedActionSchema = z.object({
   userId: z.string(), userName: z.string(), roleName: z.string().nullable(),
-  action: z.string(), outcome: z.enum(['applied', 'partial', 'blocked', 'skipped']),
+  action: z.string(), outcome: z.enum(['applied', 'partial', 'blocked', 'refuse', 'defer', 'skipped']),
 });
 export const actArchiveSchema = z.object({
   act: z.number().int().min(1), scene: z.string(), timeLabel: z.string(), locationName: z.string(),

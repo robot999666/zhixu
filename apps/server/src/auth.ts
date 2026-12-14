@@ -14,14 +14,14 @@ const accountsSchema = z.array(z.object({
   name: z.string().trim().min(1).max(40),
   salt: z.string().regex(/^[a-fA-F0-9]{32}$/),
   passwordHash: z.string().regex(/^[a-fA-F0-9]{64}$/),
-}).strict()).min(5).max(10);
+}).strict()).min(5).max(20);
 
 export type Account = z.infer<typeof accountsSchema>[number];
 export type PlayerIdentity = Pick<Account, 'id' | 'name'>;
 
 export function getAccounts(input: unknown): Account[] {
   const parsed = accountsSchema.safeParse(input);
-  if (!parsed.success) throw new Error('ACCOUNTS_FILE must contain between five and ten valid accounts');
+  if (!parsed.success) throw new Error('ACCOUNTS_FILE must contain between five and twenty valid accounts');
   const users = parsed.data.map((account) => account.username.toLowerCase());
   const ids = parsed.data.map((account) => account.id);
   if (new Set(users).size !== parsed.data.length || new Set(ids).size !== parsed.data.length) {

@@ -374,7 +374,7 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
           <View style={styles.between}>
             <Text style={look.itemTitle}>{action.roleName ?? action.userName}</Text>
             <Meta color={action.outcome === 'applied' ? colors.green : action.outcome === 'skipped' ? colors.dim : colors.gold}>
-              {{ applied: '已推动剧情', partial: '部分实现', blocked: '行动受阻', skipped: '未行动' }[action.outcome]}
+              {{ applied: '已推动剧情', partial: '部分实现', blocked: '条件不足', defer: '等待确认', refuse: '未获同意', skipped: '未行动' }[action.outcome]}
             </Meta>
           </View>
           <Body>{action.action}</Body>
