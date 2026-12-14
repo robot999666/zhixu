@@ -252,17 +252,20 @@ function settleFallbackV3(input: EngineInput, mode: 'fallback' | 'mock', reason:
   const beats = input.actions.flatMap((action) => {
     const role = asRole(action.roleId);
     if (!role || action.text === null) return [];
-    const result = fallback.actionResults?.find((entry) => entry.roleId === role)?.result;
     const place = v2Scenario.locations[world.locations[role] ?? 'archive'].title;
-    const response = result?.kind === 'blocked'
-      ? '尝试停在一个还缺条件的地方，旁边的人听得出这件事没有就此结束。'
-      : result?.kind === 'partial' || result?.kind === 'defer'
-        ? '刚才的尝试只完成了一部分，剩下的事仍留在现场。'
-        : '视线、物件和记录之间慢慢对上了几处细节。';
-    return [`${roleName(role)}在${place}停下了片刻。${response}`];
+    // Only name a public location. Findings and methods belong in the actor's feedback.
+    return [roleName(role) + '在' + place];
   });
+  const atmosphere = [
+    '应急灯亮了一格，又暗下去。纸页上那道细细的影子，原来是柜门的缝。',
+    '墙里的水管响了两声。第二声过去，才听清走廊尽头的钟还在走。',
+    '白光沿着柜门滑过。那一排旧标签在暗处泛黄，只有靠近门把手的一块被磨得发亮。',
+    '纸角擦过桌面，沙沙声在空荡的楼道里传得格外远。',
+    '远处传来电流的嗡鸣。灯没亮，墙上那只钟的分针却又往前跳了一格。',
+    '一股潮气从门底钻进来。纸张和旧浆糊的味道一下子近了。',
+  ];
   const publicText = beats.length
-    ? beats.join('\n\n')
+    ? beats.join('，') + '。\n\n' + atmosphere[(current.act - 1) % atmosphere.length]
     : '应急灯下没有人立刻离开。纸页轻轻响了一声，窗口还在等。';
   return {
     ...fallback,

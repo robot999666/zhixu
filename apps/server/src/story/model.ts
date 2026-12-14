@@ -184,7 +184,9 @@ export function createModelClient(options: ModelResolverOptions) {
         headers: { Authorization: `Bearer ${options.apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: options.model,
-          ...(/^(deepseek-v4|qwen4)/.test(options.model) && { enable_thinking:false }),
+          ...(endpoint.hostname === 'api.deepseek.com'
+            ? { thinking: { type: 'disabled' } }
+            : /^(deepseek-v4|qwen4)/.test(options.model) && { enable_thinking: false }),
           messages: [
             { role: 'system', content: prompt.instructions + (options.jsonMode === 'schema' ? '' :
                 '\n只返回一个合法 JSON 对象。以下是 JSON Schema，返回实例，禁止复述 schema、解释、markdown 和顶层数组。\n' + JSON.stringify(prompt.schema)) },

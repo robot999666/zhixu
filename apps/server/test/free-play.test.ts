@@ -54,3 +54,26 @@ test('同回合只扣一次额度，次日重新可用', () => {
   assert(db.reserveTurn({ ...pending, turn: 101 }, 86400001));
   db.close();
 });
+
+test('盯着倒影是在做记号实验，不会被当作观察同伴', () => {
+  const out = turn(chapter('line-two', 2), '我在玻璃上呵气画一个圈，再把手按在圈心，盯着倒影是否跟我同步');
+  assert.equal(out.state.chapter!.experiments!.shen, '记号');
+  assert(!out.publicText.includes('记号'));
+});
+
+test('官方 Flash 使用非思考模式和 JSON 对象', async () => {
+  const { createModelClient } = await import('../src/story/model.js');
+  let body: any;
+  const client = createModelClient({
+    model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com', apiKey: 'mock', jsonMode: 'object',
+    fetch: async (url, opts) => {
+      body = { ...JSON.parse(String(opts?.body)), endpoint: String(url) };
+      return Response.json({ choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] });
+    },
+  });
+  await client().request('referee', 1, { name: 'test', instructions: '输出 JSON', schema: {}, maxCompletionTokens: 80 }, {});
+  assert.equal(body.endpoint, 'https://api.deepseek.com/chat/completions');
+  assert.deepEqual(body.thinking, { type: 'disabled' });
+  assert.equal(body.enable_thinking, undefined);
+  assert.equal(body.response_format.type, 'json_object');
+});

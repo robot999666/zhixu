@@ -9,13 +9,13 @@ const file = process.argv[2];
 if (!file || existsSync(file)) throw Error('Use a fresh playtest database');
 const db = new GameStore(file);
 const modelOptions = {
-  model: process.env.PLAY_MODEL || 'deepseek-v4.1-flash-1017',
+  model: process.env.PLAY_MODEL || process.env.OPENAI_MODEL || 'deepseek-flash',
   baseUrl: process.env.OPENAI_BASE_URL!,
   apiKey: process.env.OPENAI_API_KEY!,
   jsonMode: 'object' as const,
 };
 const workflow = buildWorkflow({ modelOptions });
-const player = createModelClient({ ...modelOptions, model: 'qwen4-35b-a3b' });
+const player = createModelClient({ ...modelOptions, model: process.env.PLAYER_MODEL || modelOptions.model });
 // The player is given only its own client view. Never pass EngineInput to it.
 async function decide(v: RoomSnapshot, style: string) {
   const { scene, v3, history, players, viewerId, roles } = v;
