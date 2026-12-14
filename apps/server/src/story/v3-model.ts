@@ -34,7 +34,11 @@ export interface V3Interpretation {
   usage: ModelUsage | null;
   downgradeReason: DowngradeReason | null;
 }
-export type V3Adjudicator = (input: EngineInput, onAttempt?: AttemptGate) => Promise<V3Interpretation>;
+export type V3Adjudicator = (
+  input: EngineInput,
+  onAttempt?: AttemptGate,
+  critiqueFeedback?: readonly { dimension: string; diagnosis: string }[],
+) => Promise<V3Interpretation>;
 
 function providerSchema(schema: z.ZodType) {
   const { $schema: _schema, ...rest } = z.toJSONSchema(schema);
@@ -71,7 +75,7 @@ function allowedFacts(world: V2State, role: RoleId, location: LocationId, known:
   }));
 }
 
-function payload(input: EngineInput) {
+function payload(input: EngineInput, critiqueFeedback?: readonly { dimension: string; diagnosis: string }[]) {
   const state = input.state.v3;
   if (!state) throw new Error('Missing v3 state');
   const actors = input.actions.flatMap((action) => {
@@ -103,6 +107,9 @@ function payload(input: EngineInput) {
     actors,
     playersAreNotTheMastermind: true,
     commentsAreNotActions: true,
+    ...(critiqueFeedback && critiqueFeedback.length
+      ? { critiqueFeedback: critiqueFeedback.map(({ dimension, diagnosis }) => ({ dimension, diagnosis })) }
+      : {}),
   };
 }
 
@@ -149,11 +156,19 @@ function validRuling(value: unknown, input: EngineInput): V3Ruling | null {
 
 export function createV3Adjudicator(options: ModelResolverOptions): V3Adjudicator {
   const createSession = createModelClient(options);
-  return async (input, onAttempt) => {
+  return async (input, onAttempt, critiqueFeedback) => {
     const session = createSession(input.deadlineAt, onAttempt);
     let downgradeReason: DowngradeReason | null = null;
+    const prompt = critiqueFeedback?.length
+      ? { ...adjudicator, instructions: [
+          adjudicator.instructions,
+          '下面是上一轮一致性审查员（Critic）指出的问题。请逐条对照并修订你的裁决：',
+          ...critiqueFeedback.map(({ dimension, diagnosis }) => `- [${dimension}] ${diagnosis}`),
+          '修订时保留正确的部分，只改正被指出的越权或泄密。',
+        ].join('\n') }
+      : adjudicator;
     for (const attempt of [1, 2]) {
-      const result = await session.request('referee', attempt, adjudicator, payload(input));
+      const result = await session.request('referee', attempt, prompt, payload(input, critiqueFeedback));
       const envelope = envelopeSchema.safeParse(parse(result.content));
       if (envelope.success) {
         const entries = input.actions.flatMap((action) => {

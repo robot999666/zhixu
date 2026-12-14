@@ -3,3 +3,12 @@ export { getScene, initialStoryState, settleFallback, settleMock } from './rules
 export type { DowngradeReason, EngineInput, ModelUsage, StoryResolution, StoryState } from './rules.js';
 export { createModelResolver } from './model.js';
 export type { AttemptGate, ModelAttempt, ModelResolver, ModelResolverOptions } from './model.js';
+export { modelOutput, fallbackOutput, mergeUsage } from './agent.js';
+export type { Agent, AgentOutput, AgentRole, CritiqueDimension, CritiqueReport, CritiqueViolation } from './agent.js';
+export type { StoryHarness, TurnEvent, TurnPhase } from './harness.js';
+export { Workflow, storyVersion } from './workflow.js';
+export type { TurnPipeline } from './workflow.js';
+export { buildWorkflow } from './pipelines.js';
+export type { PipelineDeps } from './pipelines.js';
+export { createCriticAgent } from './critique-agent.js';
+export { deterministicReview, needsSemanticReview, mergeReview, critiqueDimensionLabels } from './critique-rules.js';

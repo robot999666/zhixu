@@ -7,11 +7,10 @@ import {
 } from '@night/shared';
 import { checkPassword, getAccounts, issueSession, tokenDigest, type Account } from './auth.js';
 import { GameError, GameStore, type CommentInput, type PendingTurn } from './store.js';
-import { settleFallback, settleMock, type DowngradeReason, type EngineInput, type ModelResolver, type StoryResolution } from './story/index.js';
-import { settleV2, v2InterpretationInput } from './story/v2-rules.js';
+import { buildWorkflow, type DowngradeReason, type EngineInput, type ModelResolver, type StoryResolution, type Workflow } from './story/index.js';
 import type { V2Interpreter, V2PublicNarrator } from './story/v2-model.js';
-import { settleV3 } from './story/v3-rules.js';
-import type { V3Adjudicator, V3Narrator } from './story/v3-model.js';
+import type { V3Adjudicator, V3Narrator, V3Ruling } from './story/v3-model.js';
+import type { Agent, CritiqueReport } from './story/index.js';
 import { scriptCatalog } from './story/catalog.js';
 
 const maxConcurrentResolutions = 2;
@@ -26,6 +25,7 @@ interface ServerOptions {
   narrateV2?: V2PublicNarrator;
   adjudicateV3?: V3Adjudicator;
   narrateV3?: V3Narrator;
+  critic?: Agent<{ input: EngineInput; rulings: V3Ruling[] }, CritiqueReport>;
   turnSeconds?: number;
   resolveSeconds?: number;
   trustProxy?: boolean;
@@ -76,6 +76,14 @@ export function buildServer(options: ServerOptions) {
   const now = options.clock ?? Date.now;
   const turnMs = (options.turnSeconds ?? 90) * 1000;
   const resolveMs = (options.resolveSeconds ?? 45) * 1000;
+  const workflow: Workflow = buildWorkflow({
+    resolveModel: options.resolveModel,
+    interpretV2: options.interpretV2,
+    narrateV2: options.narrateV2,
+    adjudicateV3: options.adjudicateV3,
+    narrateV3: options.narrateV3,
+    critic: options.critic,
+  });
   const store = new GameStore(options.databasePath);
   const app = Fastify({
     logger: options.logger ?? false,
@@ -184,8 +192,7 @@ export function buildServer(options: ServerOptions) {
   }
 
   function fallback(input: EngineInput, reason: DowngradeReason | null = null) {
-    return input.state.v3 ? settleV3(input, 'fallback', reason)
-      : input.state.v2 ? settleV2(input, 'fallback', reason) : settleFallback(input, reason);
+    return workflow.pipelineFor(input).fallback(input, reason);
   }
 
   function runModel(pending: PendingTurn, input: EngineInput) {
@@ -194,43 +201,7 @@ export function buildServer(options: ServerOptions) {
       let resolution: StoryResolution;
       try {
         const gate: Parameters<ModelResolver>[1] = (attempt) => !closed && store.countAttempt(pending, attempt.phase, now());
-        if (input.state.v3) {
-          const interpreted = await options.adjudicateV3?.(input, gate);
-          resolution = interpreted?.entries.length
-            ? settleV3(input, 'model', null, interpreted)
-            : fallback(input, interpreted?.downgradeReason ?? 'provider_unavailable');
-          if (resolution.mode === 'model' && !resolution.ending && options.narrateV3) {
-            const narration = await options.narrateV3({
-              act: input.state.v3.act,
-              turn: input.turnNumber,
-              deadlineAt: input.deadlineAt,
-              publicBeats: resolution.publicText.split('\n\n'),
-              isEnding: false,
-            }, gate);
-            if (narration.text) resolution.publicText = narration.text;
-            if (narration.usage) resolution.usage = {
-              inputTokens: (resolution.usage?.inputTokens ?? 0) + narration.usage.inputTokens,
-              outputTokens: (resolution.usage?.outputTokens ?? 0) + narration.usage.outputTokens,
-            };
-            resolution.downgradeReason ??= narration.downgradeReason;
-          }
-        } else if (input.state.v2) {
-          const interpreted = await options.interpretV2?.(v2InterpretationInput(input), gate);
-          resolution = interpreted ? settleV2(input, 'model', null, interpreted) : fallback(input, 'provider_unavailable');
-          if (resolution.mode === 'model' && interpreted?.usage && !resolution.ending && options.narrateV2) {
-            const narration = await options.narrateV2({
-              deadlineAt: input.deadlineAt, turn: input.turnNumber, publicBeats: resolution.publicText.split('\n\n'),
-            }, gate);
-            if (narration.text) resolution.publicText = `${narration.text}\n\n${resolution.publicText}`;
-            if (narration.usage) resolution.usage = {
-              inputTokens: (resolution.usage?.inputTokens ?? 0) + narration.usage.inputTokens,
-              outputTokens: (resolution.usage?.outputTokens ?? 0) + narration.usage.outputTokens,
-            };
-            resolution.downgradeReason ??= narration.downgradeReason;
-          }
-        } else {
-          resolution = options.resolveModel ? await options.resolveModel(input, gate) : fallback(input, 'provider_unavailable');
-        }
+        resolution = await workflow.pipelineFor(input).run(input, gate);
       } catch {
         resolution = fallback(input, 'resolver_exception');
       }
@@ -255,7 +226,7 @@ export function buildServer(options: ServerOptions) {
       } else if (input.actions.every((action) => action.text === null)) {
         finalize(pending, fallback(input));
       } else if (options.mode === 'mock') {
-        finalize(pending, input.state.v3 ? settleV3(input, 'mock') : input.state.v2 ? settleV2(input, 'mock') : settleMock(input));
+        finalize(pending, workflow.pipelineFor(input).runMock(input));
       } else if (inFlight.size < maxConcurrentResolutions && !inFlight.has(pending.roomId)) {
         runModel(pending, input);
       }

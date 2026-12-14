@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { buildWorkflow } from '../src/story/pipelines.js';
 import { createV3Adjudicator, createV3Narrator } from '../src/story/v3-model.js';
 import { settleV3 } from '../src/story/v3-rules.js';
 import { initialV3 } from '../src/story/v3-state.js';
@@ -68,4 +69,60 @@ test('v1 narrator turns confirmed beats into grounded prose', async () => {
   });
   assert.match(result.text ?? '', /两张红纸/u);
   assert.equal(result.downgradeReason, null);
+});
+
+test('the production V3 workflow sends only adjudication and narration requests', async () => {
+  const requests: string[] = [];
+  const attemptPhases: string[] = [];
+  const narration = '林在灯下把拓片和封条并排摆好。';
+  const fetch: typeof globalThis.fetch = async (_url, init) => {
+    const request = JSON.parse(String(init?.body));
+    const schema = request.response_format.json_schema.name;
+    requests.push(schema);
+    if (schema === 'midnight_narrative_v3') {
+      return response({ entries: [{
+        roleId: 'archivist', understood: '比较封条', outcome: 'accept',
+        privateText: '你可以查看拓片，但不能替另一人作决定。',
+        publicBeat: '林比对了封条和拓片。',
+        learnedFactIds: ['F3'], gainedEvidenceIds: [], moveTo: null,
+        decision: null, irreversible: false, observation: null,
+      }] });
+    }
+    assert.equal(schema, 'midnight_scene_v3');
+    return response({ text: narration });
+  };
+  const engineInput = input();
+  engineInput.actions = engineInput.actions.slice(0, 1);
+  const workflow = buildWorkflow({
+    adjudicateV3: createV3Adjudicator({ ...options, fetch }),
+    narrateV3: createV3Narrator({ ...options, fetch }),
+  });
+  const result = await workflow.pipelineFor(engineInput).run(engineInput, ({ phase }) => {
+    attemptPhases.push(phase);
+  });
+
+  assert.equal(result.mode, 'model');
+  assert.equal(result.publicText, narration);
+  assert.deepEqual(result.usage, { inputTokens: 200, outputTokens: 100 });
+  assert.deepEqual(requests, ['midnight_narrative_v3', 'midnight_scene_v3']);
+  assert.deepEqual(attemptPhases, ['referee', 'narration']);
+});
+
+test('the production V3 workflow falls back when the adjudication provider fails', async () => {
+  const requests: string[] = [];
+  const fetch: typeof globalThis.fetch = async (_url, init) => {
+    const request = JSON.parse(String(init?.body));
+    requests.push(request.response_format.json_schema.name);
+    return new Response(null, { status: 503 });
+  };
+  const engineInput = input();
+  const workflow = buildWorkflow({
+    adjudicateV3: createV3Adjudicator({ ...options, fetch }),
+    narrateV3: createV3Narrator({ ...options, fetch }),
+  });
+  const result = await workflow.pipelineFor(engineInput).run(engineInput, () => true);
+
+  assert.equal(result.mode, 'fallback');
+  assert.equal(result.downgradeReason, 'provider_http_error');
+  assert.deepEqual(requests, ['midnight_narrative_v3', 'midnight_narrative_v3']);
 });
