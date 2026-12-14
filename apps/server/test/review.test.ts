@@ -63,6 +63,11 @@ for (const id of ['line-two', 'reunion'] as const) {
     assert.equal(fallback.mode, 'fallback');
     assert.deepEqual(fallback.state, p.runMock(input).state);
     assert.equal(requests.length, 9);
+    queue.push({ entries:[{roleId, intent:'inspect',item:1,observation:''}] }, { violations: [] },
+      { line: '她把录音笔举到耳边，听见了一声轻响。' });
+    const invented = await p.run(input, () => true);
+    assert(!invented.publicText.includes('录音笔'));
+    assert.equal(invented.downgradeReason, 'invalid_narration_output');
   });
 }
 test('午夜档案室 · 未通过复审的裁决不可落库', async () => {

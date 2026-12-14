@@ -155,7 +155,7 @@ export function chapterPipeline(id: Edition, options?: ModelResolverOptions): Tu
             maxCompletionTokens: 640,
             schema: providerSchema(z.object({ line: z.string() })),
             instructions:
-              '根据本轮已确认的公开事件写80到180字的中文小说段落，返回 line。用具体的动作和停顿表现人物关系，写出物件或同伴对刚才动作的可见回应。地铁注意声音，钟点与时间错位由系统另行播报，不写时间数字，同学会写话没说完时的反应。不得杜撰对白、心理、隐情、证据、事件、规则、身份或结局。绝不猜测私下行为。不重复上一段，不用旁白解释道理。只返回 {"line":"中文小说段落"}。',
+              '只用 events 中出现的人名和物品，根据本轮已确认的公开事件写40到100字的中文小说段落，返回 line。用具体的动作和停顿表现人物关系，写出物件或同伴对刚才动作的可见回应。地铁注意声音，钟点与时间错位由系统另行播报，不写时间数字，同学会写话没说完时的反应。不得杜撰对白、心理、隐情、证据、事件、规则、身份或结局。绝不猜测私下行为。不要补写人物的职业、经历、随身物品或正在使用的设备。不重复上一段，不用旁白解释道理。只返回 {"line":"中文小说段落"}。',
           },
           { title: d.title, place: d.place, events: visible.join('\n\n'), previous: input.recentPublicSummaries },
         );
@@ -171,6 +171,9 @@ export function chapterPipeline(id: Edition, options?: ModelResolverOptions): Tu
             input.recentPublicSummaries?.some((x) => x.includes(line))
           )
             throw Error('invalid scene');
+          // Never introduce an unconfirmed prop or a private actor into the shared scene.
+          const props = line.match(/录音笔|手机|相机|摄像机|怀表|旧表|车票|纸条|信封|准考证|群聊|日记|查寝册|闹钟|沈长庚|林小满|许子豪|赵月珍|周叙|林夏|刘强|许言|陈默|赵磊/g) ?? [];
+          if (props.some((prop) => !visible.some((event) => event.includes(prop)))) throw Error('unconfirmed detail');
           if (essentials.some((t) => line.includes(t)) || /08[:：]/.test(line)) throw Error('duplicate cue');
           return {
             value: [line, ...essentials].join('\n\n'),
