@@ -5,6 +5,7 @@ export type AgentRole = 'interpret' | 'adjudicate' | 'critique' | 'narrate';
 export interface AgentOutput<T> {
   value: T | null;
   source: 'model' | 'fallback';
+  usage?: ModelUsage | null;
   confidence?: number;
   critique?: CritiqueReport;
   downgradeReason: DowngradeReason | null;

@@ -554,9 +554,9 @@ export class GameStore {
     return { state: storyState(room), turnNumber: room.turn, actions, recentPublicSummaries: recent.reverse(), deadlineAt: pending.deadlineAt };
   }
 
-  countAttempt(pending: PendingTurn, phase: AttemptPhase, now: number) {
+  countAttempt(pending: PendingTurn, phase: AttemptPhase, now: number, reviewed = false) {
     const column = phase === 'referee' ? 'referee_attempts' : 'narration_attempts';
-    const limit = phase === 'referee' ? 2 : 1;
+    const limit = phase === 'referee' ? (reviewed ? 4 : 2) : 1;
     return this.db.prepare(`UPDATE rooms SET ${column} = ${column} + 1
       WHERE id = ? AND turn = ? AND phase = 'RESOLVING' AND resolve_by > ? AND ${column} < ?`)
       .run(pending.roomId, pending.turn, now, limit).changes > 0;

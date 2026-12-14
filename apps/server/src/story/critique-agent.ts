@@ -8,14 +8,14 @@ import type { V3Ruling } from './v3-model.js';
 import { v2Evidence, v2Facts, type RoleId } from './v2-content.js';
 import { roleName } from './v2-state.js';
 
-const semanticSchema = z.object({
+export const semanticSchema = z.object({
   violations: z.array(z.object({
     dimension: z.enum(['authority_overreach', 'privacy_leak', 'fact_consistency', 'timeline', 'fabricated_evidence']),
     diagnosis: z.string().trim().min(1).max(300),
   })).max(6),
 }).strict();
 
-function providerSchema(schema: z.ZodType) {
+export function providerSchema(schema: z.ZodType) {
   const { $schema: _schema, ...rest } = z.toJSONSchema(schema);
   return rest;
 }
@@ -39,16 +39,14 @@ function parse(text: string | null) {
   catch { return undefined; }
 }
 
-export function createCriticAgent(options: {
-  baseUrl: string; apiKey: string; model: string; jsonMode?: 'schema' | 'object';
-}): Agent<{ input: EngineInput; rulings: V3Ruling[] }, CritiqueReport> {
+export function createCriticAgent(options: import('./model.js').ModelResolverOptions): Agent<{ input: EngineInput; gate?: AttemptGate; rulings: V3Ruling[] }, CritiqueReport> {
   const createSession = createModelClient(options);
 
   async function semanticReview(
     input: EngineInput,
     rulings: readonly V3Ruling[],
     onAttempt?: AttemptGate,
-  ): Promise<CritiqueViolation[]> {
+  ) {
     const session = createSession(input.deadlineAt, onAttempt);
     const payload = {
       turn: input.turnNumber,
@@ -66,27 +64,31 @@ export function createCriticAgent(options: {
       protectedEvidence: Object.keys(v2Evidence).filter((id) => v2Evidence[id as keyof typeof v2Evidence]?.protected)
         .map((id) => ({ id, title: v2Evidence[id as keyof typeof v2Evidence].title })),
     };
-    const result = await session.request('narration', 1, criticPrompt, payload);
+    const result = await session.request('referee', 1, criticPrompt, payload);
     const parsed = semanticSchema.safeParse(parse(result.content));
-    return parsed.success ? parsed.data.violations : [];
+    return { violations: parsed.success ? parsed.data.violations : null, usage: session.usage, failure: result.failure };
   }
 
   return {
     role: 'critique',
     name: 'consistency-critic',
-    async run({ input, rulings }): Promise<AgentOutput<CritiqueReport>> {
+    async run({ input, rulings, gate }): Promise<AgentOutput<CritiqueReport>> {
       const deterministic = deterministicReview(input, rulings);
+      let usage;
       let semantic: CritiqueViolation[] = [];
       if (needsSemanticReview(input, rulings)) {
         try {
-          semantic = await semanticReview(input, rulings);
+          const checked = await semanticReview(input, rulings, gate);
+          usage = checked.usage;
+          if (!checked.violations) return { value: null, source: 'fallback', usage, downgradeReason: checked.failure ?? 'invalid_referee_output' };
+          semantic = checked.violations;
         } catch {
-          semantic = [];
+          return { value: null, source: 'fallback', downgradeReason: 'provider_unavailable' };
         }
       }
       const report = mergeReview(deterministic, { violated: semantic.length > 0, violations: semantic });
       return {
-        value: report,
+        value: report, usage,
         source: 'model',
         downgradeReason: null,
       };

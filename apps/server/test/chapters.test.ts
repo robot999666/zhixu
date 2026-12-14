@@ -126,7 +126,7 @@ test('模型审校、公开旁白和超时降级', async () => {
           {
             finish_reason: 'stop',
             message: {
-              content: JSON.stringify(count++ ? { line: '车灯照亮一排毫无变化的侧脸。' } : { items: [1] }),
+              content: JSON.stringify(++count === 2 ? { violations: [] } : count === 3 ? { line: '车灯照亮一排毫无变化的侧脸。' } : { items: [1] }),
             },
           },
         ],
@@ -136,7 +136,7 @@ test('模型审校、公开旁白和超时降级', async () => {
   assert.equal(output.mode, 'model');
   assert.match(output.publicText, /侧脸/);
   assert.deepEqual(output.state.chapter?.known.shen, [1]);
-  assert.equal(count, 2);
+  assert.equal(count, 3);
   const slow = chapterPipeline(s.id, { ...options, fetch: async () => new Response('', { status: 408 }) });
   const fallback = await slow.run(input, () => true);
   assert.equal(fallback.mode, 'fallback');

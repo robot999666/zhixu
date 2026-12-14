@@ -2,7 +2,8 @@ import { chapterPipeline } from './chapter-pipeline.js';
 import { Workflow } from './workflow.js';
 import { createV1Pipeline } from './pipeline-v1.js';
 import { createV2Pipeline } from './pipeline-v2.js';
-import { createV3Pipeline } from './pipeline-v3.js';
+import { createCriticAgent } from './critique-agent.js';
+import { createV3Adjudicator, createV3Narrator } from './v3-model.js';
 import { createV3ReviewPipeline } from './pipeline-v3-review.js';
 import type { Agent, CritiqueReport } from './agent.js';
 import type { ModelResolver } from './model.js';
@@ -21,12 +22,15 @@ export interface PipelineDeps {
 }
 
 export function buildWorkflow(deps: PipelineDeps): Workflow {
+  const model = deps.modelOptions;
   return new Workflow()
     .register(chapterPipeline('line-two',deps.modelOptions))
     .register(chapterPipeline('reunion',deps.modelOptions))
     .register(createV1Pipeline(deps.resolveModel))
     .register(createV2Pipeline(deps.interpretV2, deps.narrateV2))
-    .register(deps.critic
-      ? createV3ReviewPipeline(deps.adjudicateV3, deps.narrateV3, deps.critic)
-      : createV3Pipeline(deps.adjudicateV3, deps.narrateV3));
+    .register(createV3ReviewPipeline(
+      deps.adjudicateV3 ?? (model && createV3Adjudicator(model)),
+      deps.narrateV3 ?? (model && createV3Narrator(model)),
+      deps.critic ?? (model && createCriticAgent(model)),
+    ));
 }

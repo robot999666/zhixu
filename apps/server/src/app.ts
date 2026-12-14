@@ -204,7 +204,7 @@ export function buildServer(options: ServerOptions) {
       if (closed) return;
       let resolution: StoryResolution;
       try {
-        const gate: Parameters<ModelResolver>[1] = (attempt) => !closed && store.countAttempt(pending, attempt.phase, now());
+        const gate: Parameters<ModelResolver>[1] = (attempt) => !closed && store.countAttempt(pending, attempt.phase, now(), !!(input.state.v3 || input.state.chapter));
         resolution = await workflow.pipelineFor(input).run(input, gate);
       } catch {
         resolution = fallback(input, 'resolver_exception');
