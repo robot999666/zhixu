@@ -1,10 +1,11 @@
+import { archiveHesitation, archiveNeedsConfirmation, archiveOperation } from '@night/shared';
 import type { V2ActionResult } from '@night/shared';
 import { v2Actions, v2Evidence, v2Facts, v2Scenario, type ActionId, type FactId, type LocationId, type RoleId } from './v2-content.js';
 import {
   addEvidence, asFact, asLocation, asRole, actionTitle, evidenceDefinition, evidenceTitle, factStage, factText, knows,
   publicFactTitle, roleName, roster, type Request, type Stance, type V2State,
 } from './v2-state.js';
-import { interpretV2Locally, type V2Interpretation, type V2InterpretationInput, type V2Intent } from './v2-model.js';
+import { freshIntent, interpretV2Locally, type V2Interpretation, type V2InterpretationInput, type V2Intent } from './v2-model.js';
 import type { DowngradeReason, EngineInput, StoryResolution, StoryState } from './rules.js';
 
 const roleActions: Record<string, RoleId> = { read_backup_clock: 'technician', restore_power: 'technician' };
@@ -74,6 +75,8 @@ export function v2InterpretationInput(input: EngineInput): V2InterpretationInput
 }
 
 interface Context {
+  archiveV3: boolean;
+  contested: Set<RoleId>;
   state: V2State;
   previous: V2State;
   turn: number;
@@ -461,10 +464,25 @@ function apply(ctx: Context, who: RoleId, intent: V2Intent, raw: string, confirm
   const factId = asFact(intent.factId);
   const publicAction = seen(ctx, who, intent);
   const irreversible = irreversibleActions.has(action) || (action === 'call_out' && ['police', 'donor', 'press'].includes(intent.addressee ?? ''));
+  if (ctx.archiveV3) {
+    const expected = action === 'call_out' && intent.addressee === 'police' ? 'police'
+      : action === 'destroy_item' ? 'destroy' : action === 'submit_handover' ? 'submit' : null;
+    if (expected && (expected === 'police' || itemId === 'original-dossier') && archiveOperation(raw) !== expected) {
+      return blocked('未核实操作意图，未执行。请单独说明要执行的操作与对象。');
+    }
+    const risky = irreversible || (expected === 'submit' && itemId === 'original-dossier');
+    if ((risky || action === 'sign_route' || expected) && archiveHesitation(raw)) {
+      return blocked('没有收到明确的执行指令，保留当前状态。');
+    }
+    if ((risky || (action === 'sign_route' && archiveNeedsConfirmation(raw))) && !confirmed) {
+      return defer('尚未执行，请重新写明该操作并在提示中确认。');
+    }
+  }
   if (ctx.conflicts.has(who) && action === 'destroy_item') {
     state.deferred[who] = { intent, turn: ctx.turn };
     return defer('同一件材料同时被提出销毁和交接。销毁已冻结，留待下一轮表态。', '和另一位玩家确认去向，再决定是交接还是销毁。');
   }
+  if (ctx.contested.has(who) && objectClaim(intent)) return blocked('多人同时领取，材料留在原处。请协商由一人领取。');
   const winner = ctx.losers.get(who);
   if (winner && ['search_cabinet', 'open_d09', 'take_item', 'intercept'].includes(action)) {
     return feedback('partial', `${roleName(winner)}在这次争用中先取得处理权。你仍可请对方展示、递交或一起核验。`,
@@ -764,14 +782,24 @@ function planTurn(input: EngineInput, interpreted: V2Interpretation, ctx: Contex
   const plans = input.actions.flatMap((action): TurnPlan[] => {
     const role = asRole(action.roleId);
     if (!role) return [];
-    const entry = interpreted.entries.find((entry) => entry.roleId === role);
+    let entry = interpreted.entries.find((entry) => entry.roleId === role);
+    // The archive fallback uses the same explicit command vocabulary as the app.
+    // Generic v2 matching could mistake a window submission for a player transfer.
+    const operation = ctx.archiveV3 && action.text ? archiveOperation(action.text) : null;
+    if (operation && entry && action.text) {
+      const id = { police: 'call_out', destroy: 'destroy_item', submit: 'submit_handover' }[operation];
+      const main = freshIntent(id, action.text);
+      if (operation === 'police') main.addressee = 'police';
+      else main.itemId = 'original-dossier';
+      entry = { ...entry, main, auxiliary: null, improvisation: null, overflow: false };
+    }
     const deferred = previous.deferred[role];
     const text = action.text;
     const retry = !!text && /确认.{0,12}(?:上轮|挂起|上一轮|此前)/u.test(text) && !negatedConfirmation.test(text);
     const confirmed = Boolean(text && !negatedConfirmation.test(text)
-      && (action.confirmed || confirmedText.test(text) || retry));
+      && (action.confirmed || (!ctx.archiveV3 && (confirmedText.test(text) || retry))));
     if (text && /取消.{0,12}(?:上轮|挂起|操作)/u.test(text)) delete ctx.state.deferred[role];
-    const carried = retry && deferred && input.turnNumber - deferred.turn <= 2 ? deferred.intent : undefined;
+    const carried = !ctx.archiveV3 && retry && deferred && input.turnNumber - deferred.turn <= 2 ? deferred.intent : undefined;
     if (carried) delete ctx.state.deferred[role];
     const invalid = text && isMeta.test(text);
     const main = invalid || text === null || (carried && entry?.main?.actionId === 'clarify') ? null : entry?.main ?? null;
@@ -821,6 +849,10 @@ function planTurn(input: EngineInput, interpreted: V2Interpretation, ctx: Contex
   for (const [item, candidates] of claims) {
     if (candidates.length < 2) continue;
     const holder = previous.evidence[item]?.holder;
+    if (ctx.archiveV3 && !holder) {
+      for (const p of candidates) ctx.contested.add(p.role);
+      continue;
+    }
     const first = (text: string | null) => /我(?:先|抢先)|抢先/u.test(text ?? '');
     candidates.sort((a, b) => Number(b.role === holder) - Number(a.role === holder)
       || Number(first(b.text)) - Number(first(a.text)) || a.role.localeCompare(b.role));
@@ -900,6 +932,7 @@ export function settleV2(
 ): StoryResolution {
   const previous = stateOf(input);
   const ctx: Context = {
+    archiveV3: !!input.state.v3, contested: new Set(),
     state: structuredClone(previous), previous, turn: input.turnNumber, publicBeats: [], conflicts: new Set(), losers: new Map(),
   };
   const state = ctx.state;

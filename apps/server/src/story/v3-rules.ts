@@ -1,4 +1,5 @@
-import type { V2ActionResult } from '@night/shared';
+import { guardArchiveRulings, isProxyAction, type Guard } from './conflicts.js';
+import { archiveHesitation, archiveOperation } from '@night/shared';
 import type { DowngradeReason, EngineInput, StoryResolution, StoryState } from './rules.js';
 import { v2Evidence, v2Facts, v2Scenario, type FactId, type LocationId, type RoleId } from './v2-content.js';
 import {
@@ -7,17 +8,18 @@ import {
 } from './v2-state.js';
 import { settleV2 } from './v2-rules.js';
 import { v3ActTitles, v3FactTitles, v3Intro, v3LocationCopy, v3RoleBrief, v3Scenario } from './v3-content.js';
-import type { V3Interpretation, V3Ruling } from './v3-model.js';
+import { type V3Interpretation, type V3Ruling } from './v3-model.js';
 import { initialV3, v3MaxActs, v3TimeLabel, type V3State } from './v3-state.js';
 
-const irreversibleHint = /(销毁|烧掉|撕碎|破封|开柜|合闸|恢复供电|脱敏|报警|公示|公开.{0,8}(?:姓名|电话|身份))/u;
-const submitHint = /(提交|交给接收|移交窗口|送进窗口|向窗口递交)/u;
-const policeHint = /(报警|叫警察|联系警方)/u;
-const stanceHints: readonly [Stance, RegExp][] = [
-  ['publish', /(公开完整记录|公开.{0,6}(?:姓名|原件)|全文公开|署名公开|公之于众)/u],
-  ['redacted', /(脱敏公开|公开事实.{0,8}隐去|隐去.{0,6}(?:姓名|身份|电话|住址|联系方式)|匿名公开)/u],
-  ['seal', /(签署封存|封存原件|按封存令|如期封存)/u],
-];
+// Distinguish reversible opinions from actual commands. Do not infer a stance from
+// a negated, hypothetical or quoted statement, even when the model suggested one.
+function explicitDecision(text: string, decision: V3Ruling['decision']) {
+  if (archiveHesitation(text)) return null;
+  if (/脱敏公开|公开事实.{0,8}隐去|匿名公开/u.test(text)) return 'redacted';
+  if (/公开完整记录|公开.{0,6}(?:姓名|原件)|全文公开|署名公开|公之于众/u.test(text)) return 'publish';
+  if (/签署?封存|封存原件|按封存令|如期封存/u.test(text)) return 'seal';
+  return decision === 'destroy' && archiveOperation(text) === 'destroy' ? decision : null;
+}
 
 function v3State(input: EngineInput) {
   if (!input.state.v3) throw new Error('Missing v3 story state');
@@ -40,7 +42,7 @@ function addFact(state: V3State, role: RoleId, id: FactId, turn: number) {
   const record = state.world.facts[id] ??= { sources: {}, filed: [], public: false };
   const source = `v3:${location}:${id}`;
   const observers = roster(state.world).filter((other) =>
-    other === role || state.world.locations[other] === location);
+    other === role || (!v2Facts[id].protected && state.world.locations[other] === location));
   record.sources[source] = [...new Set([...(record.sources[source] ?? []), ...observers])];
   for (const observer of observers) {
     const facts = state.world.knows[observer] ??= [];
@@ -67,18 +69,16 @@ function knownTitleless(world: V2State, role: RoleId, id: FactId) {
   return (world.knows[role] ?? []).includes(id);
 }
 
-function applyRuling(
-  state: V3State,
-  input: EngineInput,
-  ruling: V3Ruling,
-  confirmed: boolean,
-  publicBeats: string[],
-) {
+function applyRuling(state: V3State, input: EngineInput, ruling: V3Ruling, guard: Guard | undefined, publicBeats: string[]) {
   const role = ruling.roleId as RoleId;
   const action = input.actions.find((candidate) => candidate.roleId === role);
   if (!action?.text) return;
-  const deferred = ruling.irreversible && !confirmed;
-  const canApply = !deferred && ruling.outcome !== 'blocked' && ruling.outcome !== 'defer';
+  state.world.result ??= {};
+  if (guard) {
+    state.world.result[role] = guard;
+    return;
+  }
+  const canApply = ruling.outcome !== 'blocked' && ruling.outcome !== 'defer';
   if (canApply && ruling.moveTo) state.world.locations[role] = ruling.moveTo as LocationId;
   if (canApply) {
     for (const id of ruling.learnedFactIds as FactId[]) {
@@ -91,18 +91,8 @@ function applyRuling(
       item.viewers = [...new Set([...item.viewers, role])];
       item.facts = [...new Set([...item.facts, ...ruling.learnedFactIds as FactId[]])];
     }
-    if (ruling.decision) {
-      state.world.stance[role] = ruling.decision as Stance;
-    } else {
-      let hinted: Stance | undefined;
-      for (const [stance, pattern] of stanceHints) {
-        if (pattern.test(action.text)) {
-          hinted = stance;
-          break;
-        }
-      }
-      if (hinted) state.world.stance[role] = hinted;
-    }
+    const decision = explicitDecision(action.text, ruling.decision);
+    if (decision && (decision === 'seal' || action.confirmed)) state.world.stance[role] = decision;
     if (ruling.observation) {
       state.observations.push({
         id: `observe-${input.turnNumber}-${role}-${state.observations.length + 1}`,
@@ -112,34 +102,18 @@ function applyRuling(
         public: false,
       });
     }
-    if (submitHint.test(action.text) && state.world.evidence['original-dossier']?.holder === role) {
+    if (ruling.operation === 'submit' && state.world.evidence['original-dossier']?.holder === role) {
       state.world.evidence['original-dossier'].holder = 'window';
       state.world.submitted = 'original-dossier';
     }
-    if (policeHint.test(action.text)) {
-      state.world.policeCalled = true;
-      state.world.policeQualified = factStage(state.world.facts.F9) === 'established'
-        && factStage(state.world.facts.F10) === 'established'
-        && !!state.world.evidence['original-dossier']
-        && !state.world.evidence['original-dossier'].destroyed;
-    }
-    if (/(销毁|烧掉|撕碎)/u.test(action.text) && state.world.evidence['original-dossier']?.holder === role) {
+    if (ruling.operation === 'police') state.world.policeCalled = true;
+    if (ruling.operation === 'destroy' && state.world.evidence['original-dossier']?.holder === role) {
       state.world.evidence['original-dossier'].destroyed = true;
       state.world.evidence['original-dossier'].holder = null;
     }
   }
-  const kind: V2ActionResult['kind'] = deferred ? 'defer'
-    : ruling.outcome === 'partial' ? 'partial' : ruling.outcome === 'blocked' ? 'blocked'
-      : ruling.outcome === 'defer' ? 'defer' : 'accept';
-  state.world.result ??= {};
-  state.world.result[role] = {
-    kind,
-    text: deferred
-      ? `${ruling.privateText}\n\n这件事会改变现场留下的材料或记录。如果你已经想清楚，请在下一轮明确写下“确认执行”。`
-      : ruling.privateText,
-  };
-  if(deferred)publicBeats.push(roleName(role)+'停下来，等最后一次确认。');
-  else if (ruling.publicBeat) publicBeats.push(ruling.publicBeat);
+  state.world.result[role] = { kind: ruling.outcome, text: ruling.privateText };
+  if (canApply && ruling.publicBeat) publicBeats.push(ruling.publicBeat);
   if (!ruling.publicBeat && ruling.moveTo && canApply) {
     publicBeats.push(`${roleName(role)}走到了${v3LocationCopy[ruling.moveTo].split('。')[0]}。`);
   }
@@ -186,9 +160,9 @@ export function settleV3(
     return settleFallbackV3(input, mode === 'mock' ? 'mock' : 'fallback', reason);
   }
   const publicBeats: string[] = [];
+  const guards = guardArchiveRulings(current.world, input, interpreted.entries);
   for (const ruling of interpreted.entries) {
-    const action = input.actions.find((candidate) => candidate.roleId === ruling.roleId);
-    applyRuling(state, input, ruling, Boolean(action?.confirmed), publicBeats);
+    applyRuling(state, input, ruling, guards.get(ruling.roleId), publicBeats);
   }
   for (const action of input.actions) {
     if (action.text !== null) continue;
@@ -199,6 +173,11 @@ export function settleV3(
       kind: 'accept',
       text: '你这次没有留下行动。现场仍在继续，眼前的人和材料都保持着刚才的样子。',
     };
+  }
+  if (state.world.policeCalled) {
+    const original = state.world.evidence['original-dossier'];
+    state.world.policeQualified = factStage(state.world.facts.F9) === 'established'
+      && factStage(state.world.facts.F10) === 'established' && !!original && !original.destroyed;
   }
   const ended = state.act >= v3MaxActs || state.world.policeCalled;
   const ending = ended ? resolveEnding(state.world) : null;
@@ -237,9 +216,18 @@ export function settleV3(
 
 function settleFallbackV3(input: EngineInput, mode: 'fallback' | 'mock', reason: DowngradeReason | null) {
   const current = v3State(input);
-  const v2Input: EngineInput = { ...input, state: { ...input.state, v2: structuredClone(current.world) } };
+  const forbidden = input.actions.filter(a => a.text && isProxyAction(a.text));
+  const deniedRoles = new Set(forbidden.map(a => a.roleId));
+  const v2Input: EngineInput = {
+    ...input, state: { ...input.state, v2: structuredClone(current.world) },
+    actions: input.actions.map(a => deniedRoles.has(a.roleId) ? { ...a, text: null, confirmed: false } : a),
+  };
   const fallback = settleV2(v2Input, mode, reason);
   const world = fallback.state.v2 ?? current.world;
+  const actionResults = (fallback.actionResults ?? []).filter(row => !deniedRoles.has(row.roleId));
+  for (const { roleId } of forbidden) {
+    actionResults.push({ roleId, missed: false, result: { kind: 'blocked', text: '该操作需要本人完成。' } });
+  }
   const ended = fallback.ending !== null || current.act >= v3MaxActs || world.policeCalled;
   const ending = ended ? resolveEnding(world) : null;
   const nextAct = ending ? current.act : Math.min(v3MaxActs, current.act + 1);
@@ -251,7 +239,7 @@ function settleFallbackV3(input: EngineInput, mode: 'fallback' | 'mock', reason:
   };
   const beats = input.actions.flatMap((action) => {
     const role = asRole(action.roleId);
-    if (!role || action.text === null) return [];
+    if (!role || action.text === null || deniedRoles.has(role)) return [];
     const place = v2Scenario.locations[world.locations[role] ?? 'archive'].title;
     // Only name a public location. Findings and methods belong in the actor's feedback.
     return [roleName(role) + '在' + place];
@@ -269,6 +257,7 @@ function settleFallbackV3(input: EngineInput, mode: 'fallback' | 'mock', reason:
     : '应急灯下没有人立刻离开。纸页轻轻响了一声，窗口还在等。';
   return {
     ...fallback,
+    actionResults,
     state: next,
     scene: v3Scene(next),
     publicText,

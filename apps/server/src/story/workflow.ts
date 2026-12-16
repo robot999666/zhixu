@@ -3,6 +3,7 @@ import type { AttemptGate } from './model.js';
 
 export interface TurnPipeline {
   readonly version: string;
+  readonly reviewed?: true;
   run(input: EngineInput, gate: AttemptGate): Promise<StoryResolution>;
   runMock(input: EngineInput): StoryResolution;
   fallback(input: EngineInput, reason: import('./rules.js').DowngradeReason | null): StoryResolution;

@@ -32,6 +32,7 @@ COPY --from=dependencies /opt/corepack /opt/corepack
 COPY --from=dependencies /opt/night /opt/night
 COPY apps/server/migrations apps/server/migrations
 COPY apps/server/src apps/server/src
+COPY apps/server/monitor apps/server/monitor
 COPY apps/server/tsconfig.json apps/server/tsconfig.json
 COPY packages/shared/src packages/shared/src
 USER node

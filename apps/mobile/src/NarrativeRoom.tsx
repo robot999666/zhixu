@@ -14,7 +14,7 @@ import {
   Package, Send, Sparkles, Users,
 } from 'lucide-react-native';
 import {
-  actArchiveSchema, actionResponseSchema, snapshotSchema,
+  actArchiveSchema, actionResponseSchema, archiveNeedsConfirmation, archiveOperation, snapshotSchema,
   type ActArchive, type QuickPhraseId, type RoomComment, type RoomSnapshot, type StickerId,
 } from '@night/shared';
 import { privateStorage } from './api';
@@ -100,10 +100,6 @@ function useNarrativeDraft(room: RoomSnapshot) {
   };
 }
 
-function actionNeedsConfirmation(text: string) {
-  return /(销毁|烧掉|撕碎|破封|强行开柜|合闸|恢复供电|脱敏|报警|贴公示|公开.{0,8}(?:姓名|电话|身份))/u.test(text);
-}
-
 function commentSummary(comment: RoomComment) {
   if (comment.kind === 'sticker') {
     const sticker = stickers.find(({ id }) => id === comment.stickerId);
@@ -174,6 +170,10 @@ export function NarrativeRoom({
   const awaiting = room.players.filter(({ submitted }) => !submitted);
   const latest = room.history.at(-1);
   const earlier = room.history.slice(0, -1);
+  const [extra, setExtra] = useState<{ turn: number; id: string; verb: '加入' | '调查' | '追查'; detail: string }>();
+  const attached = extra?.turn === room.turn ? extra : undefined;
+  const quest = attached && (attached.verb + '支线 #' + attached.id +
+    (attached.verb === '加入' ? '' : '：' + attached.detail.trim()));
   const [showEarlier, setShowEarlier] = useState(false);
   const narrative = room.v3;
   const train = room.scriptId === 'line-two';
@@ -221,7 +221,7 @@ export function NarrativeRoom({
       const requestId = draft.turn===room.turn && draft.requestId ? draft.requestId : randomUUID();
       update(text, requestId);
       await auth.request('/rooms/' + room.id + '/action', actionResponseSchema, {
-        turn: room.turn, requestId, text, confirmed,
+        turn: room.turn, requestId, text, confirmed, quest,
       });
       return { requestId, text };
     },
@@ -249,20 +249,31 @@ export function NarrativeRoom({
   function submitAction() {
     const text = draft.text.trim();
     if (!text || !canWrite || locked.current || sendAction.isPending) return;
+    if (attached && attached.verb !== '加入' && !attached.detail.trim()) {
+      const notice = '请填写调查行动，或取消附带调查后再提交。';
+      if (Platform.OS === 'web') window.alert(notice);
+      else Alert.alert('调查尚未填写', notice);
+      return;
+    }
     const send = (confirmed?: boolean) => {
       locked.current = true;
       void sendAction.mutateAsync({ text, confirmed }).then(() => clear()).catch(() => undefined)
         .finally(() => { locked.current = false; });
     };
-    if (chapter ? !/刷票|离场|坦白|承认|拨动|公开/.test(text) : !actionNeedsConfirmation(text)) {
+    if (chapter ? !/刷票|离场|坦白|承认|拨动|公开/.test(text) : !archiveNeedsConfirmation(text)) {
       send();
       return;
     }
+    const operation = chapter ? null : archiveOperation(text);
+    const warning = operation === 'police' ? '报警会提前结束本局。确定报警吗？'
+      : operation === 'submit' ? '原件提交后不能取回。确定提交给窗口吗？'
+      : operation === 'destroy' ? '销毁原件后无法恢复。确定销毁吗？'
+      : '这次选择可能公开秘密或改变结局。确定要这样做吗？';
     if (Platform.OS === 'web') {
-      if (window.confirm('这次选择可能公开秘密或改变结局。确定要这样做吗？')) send(true);
+      if (window.confirm(warning)) send(true);
       return;
     }
-    Alert.alert('这件事会留下代价', '这次选择可能公开秘密或改变结局。确定要这样做吗？', [
+    Alert.alert('这件事会留下代价', warning, [
       { text: '再想想', style: 'cancel' },
       { text: '确定执行', style: 'destructive', onPress: () => send(true) },
     ]);
@@ -348,6 +359,45 @@ export function NarrativeRoom({
           {showEarlier && earlier.map((event) => <StoryTurn key={event.turn} event={event} latest={false} />)}
           {latest && <StoryTurn event={latest} latest />}
 
+          {room.dynamicWorld?.events.filter(event =>
+            event.participants && (event.status === 'active' || event.turn + 3 >= room.turn),
+          ).map(event => {
+            const role = room.players.find(player => player.id === room.viewerId)?.roleId;
+            const joined = !!role && event.participants!.includes(role);
+            const active = event.status === 'active';
+            const label = active ? (joined ? '填写调查行动' : '加入调查')
+              : event.followUp ? '追查新方向' : undefined;
+            function prepareAction() {
+              tick();
+              setExtra(attached?.id === event.id ? undefined : {
+                turn: room.turn, id: event.id, verb: !active ? '追查' : joined ? '调查' : '加入',
+                detail: active ? '' : event.followUp ?? '',
+              });
+            }
+            const status = active ? '调查中 · ' + event.participants!.length + ' 人参与 · 第 ' +
+              (event.expiresAt - 1) + ' 回合结束'
+              : event.status === 'completed' ? '已完成' : event.status === 'expired' ? '已过期' : '已结束';
+            return <View key={event.id} style={[n.opening, { gap: 6 }]}>
+              <Text style={{ color: accent, fontWeight: '700' }}>{status}</Text>
+              <Text style={n.openingTitle}>{event.title}</Text>
+              <Text style={n.openingText}>{event.objective}</Text>
+              {event.clues.map(clue => <Text key={clue} style={n.openingText}>辅助线索 · {clue}</Text>)}
+              {!!event.followUp && <Text style={n.openingText}>后续调查 · {event.followUp}</Text>}
+              {canWrite && attached?.id === event.id && <>
+                <Meta color={accent}>随本轮行动一起提交，不占用主行动</Meta>
+                {attached.verb !== '加入' && <TextInput accessibilityLabel="附带调查行动"
+                  value={attached.detail} maxLength={220} placeholder="我打算怎样调查……"
+                  onChangeText={detail => setExtra({ ...attached, detail })}
+                  placeholderTextColor={palette.muted} selectionColor={accent}
+                  style={[n.input, { backgroundColor: palette.raised, borderRadius: 12, paddingHorizontal: 12 }]} />}
+              </>}
+              {canWrite && label && <Pressable accessibilityRole="button" accessibilityState={{ selected: attached?.id === event.id }}
+                onPress={prepareAction} style={({ pressed }) => [n.earlierToggle, pressed && tapped]}>
+                <Text style={n.earlierLabel}>{attached?.id === event.id ? '取消附带调查' : label}</Text>
+              </Pressable>}
+            </View>;
+          })}
+
           {chapter && narrative && !room.outcome && <View style={{gap:9,paddingVertical:14}}>
             <Text style={{...numbers,color:accent,fontSize:16,fontWeight:'700'}}>{train?stops+'   ':'✉   '}{room.scene.title}</Text>
             {narrative.objectives.map(x=><Text key={x} style={{...numbers,color:colors.text,fontSize:15,lineHeight:24}}>{x}</Text>)}
@@ -397,7 +447,7 @@ export function NarrativeRoom({
                 style={[n.input,{position:'absolute',opacity:0,width:'100%'}]}
                 onLayout={({nativeEvent})=>resize(nativeEvent.layout.height)}>{draft.text+'\u200b'}</Text>
               <Animated.View style={{height:inputHeight,maxHeight:short?68:112}}><TextInput value={draft.text} onChangeText={update} multiline maxLength={500} editable={canWrite}
-                placeholder="我想……" placeholderTextColor={palette.muted} selectionColor={accent}
+                placeholder={attached ? '写下主行动 · 已附调查' : '我想……'} placeholderTextColor={palette.muted} selectionColor={accent}
                 style={[n.input,{height:'100%',maxHeight:short?68:112}]} accessibilityLabel="写下本轮行动"
                 onFocus={() => {setSecretOpen(false);setTimeout(() => feed.current?.scrollToEnd({ animated: true }), 120);}} /></Animated.View>
             </View>

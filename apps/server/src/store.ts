@@ -1,3 +1,7 @@
+import type { MonitorTurn } from './monitor.js';
+import { emptyWorld, settledState, worldView } from './story/world.js';
+import { sideInput, joinQuestCommands, questEpilogue, questReceipts } from './story/side-quests.js';
+import { modelAttemptLimit } from './story/turn-budget.js';
 import {chapter,chapterView,editions,isEdition,parts,personName,scene as chapterScene,suggestions,truth as chapterTruth} from './story/editions.js';
 import {epilogue as chapterEpilogue} from './story/chapter-rules.js';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -147,13 +151,18 @@ export class GameStore {
       this.db.pragma('foreign_keys = ON');
       this.db.transaction(() => {
         const version = this.db.pragma('user_version', { simple: true });
-        if (typeof version !== 'number' || version < 0 || version > migrations.length) {
+        // The standalone Phase 7 preview numbered only the optional monitor table as v7.
+        const preview = version === 7 && this.db.prepare(
+          "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='turn_monitor'").get();
+        if (!preview && (typeof version !== 'number' || version < 0 || version > migrations.length)) {
           throw new Error(`Unsupported database schema version: ${String(version)}`);
         }
-        for (const name of migrations.slice(version)) {
+        for (const name of migrations.slice(Number(version))) {
           const sql = readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8');
           this.db.exec(sql);
         }
+        this.db.exec(readFileSync(new URL('../migrations/optional-tables.sql', import.meta.url), 'utf8'));
+        if (preview) this.db.pragma('user_version = 6');
       }).immediate();
       if (this.db.prepare(`SELECT 1 FROM rooms WHERE phase != 'ENDED' AND NOT ((scenario_id = ? AND scenario_version IN (?, ?, ?)) OR (scenario_id IN ('line-two','reunion') AND scenario_version=3))`)
         .get(scenario.id, scenario.version, v2Scenario.version, 3)) {
@@ -226,6 +235,32 @@ export class GameStore {
       scriptSelected: room.script_selected_at !== null,
       canExport: room.phase === 'ENDED', canDelete: room.phase === 'ENDED',
     };
+  }
+
+  monitorRooms(userId: string) {
+    const rooms = this.db.prepare(`SELECT ${roomColumns} FROM rooms r JOIN members m ON m.room_id = r.id
+      WHERE m.user_id = ? AND r.host_id = m.user_id AND m.hidden_at IS NULL
+      ORDER BY (r.phase = 'ENDED'), r.updated_at DESC LIMIT 30`).all(userId) as RoomRow[];
+    return rooms.map(room => ({ id: room.id, code: room.code, title: room.scenario_title, phase: room.phase }));
+  }
+
+  roomMonitor(roomId: string, viewerId: string) {
+    const room = this.roomForMember(roomId, viewerId);
+    if (room.host_id !== viewerId) throw notFound();
+    const state = storyState(room);
+    const submitted = this.db.prepare('SELECT COUNT(*) FROM actions WHERE room_id = ? AND turn = ? AND text IS NOT NULL')
+      .pluck().get(roomId, room.turn) as number;
+    const turns = (this.db.prepare('SELECT summary FROM turn_monitor WHERE room_id = ? ORDER BY turn DESC LIMIT 20')
+      .pluck().all(roomId) as string[]).map(json => fromJson<MonitorTurn>(json));
+    const quests = (state.dynamic?.events ?? []).filter(event => event.audience === 'public' &&
+      event.status !== 'proposed' && event.status !== 'rejected').map(event => ({
+        id: event.id, title: event.title, status: event.status, turn: event.turn,
+        participants: event.participants?.length ?? 0,
+        history: event.history.map(entry => ({ turn: entry.turn, status: entry.status })),
+      }));
+    const scene = state.chapter ? chapterScene(state.chapter) : state.v3 ? v3Scene(state) : state.v2 ? v2Scene(state) : getScene(state);
+    return { title: room.scenario_title, phase: room.phase, turn: room.turn, scene: scene.title,
+      submitted, seats: room.player_count, turns, quests };
   }
 
   listRooms(userId: string): RoomSummary[] {
@@ -382,6 +417,7 @@ export class GameStore {
         const roles = players.flatMap(({ role_id }) => asRole(role_id) ?? []);
         state.v3 = initialV3(roles);
       }
+      if (state.chapter || state.v3) state.dynamic = emptyWorld();
       this.db.prepare(`UPDATE rooms SET phase = 'COLLECTING', turn = 1, deadline = ?, story_state = ? WHERE id = ?`)
         .run(now + (state.chapter ? Math.min(turnMs,180000) : turnMs), JSON.stringify(state), roomId);
       this.bump(roomId, now);
@@ -414,13 +450,15 @@ export class GameStore {
     this.bump(room.id, now);
   }
 
-  submit(roomId: string, userId: string, turn: number, requestId: string, text: string, now: number, resolveMs: number, confirmed = false) {
+  submit(roomId: string, userId: string, turn: number, requestId: string, text: string, now: number, resolveMs: number, confirmed = false, quest?: string) {
     return this.db.transaction(() => {
       const room = this.roomForMember(roomId, userId);
       const previous = this.db.prepare('SELECT * FROM actions WHERE room_id = ? AND user_id = ? AND request_id = ?')
         .get(roomId, userId, requestId) as ActionRow | undefined;
       if (previous) {
-        if (previous.turn === turn && previous.text === text && Boolean(previous.confirmed) === confirmed) return false;
+        const saved = this.db.prepare('SELECT command FROM quest_actions WHERE room_id=? AND turn=? AND user_id=?')
+          .pluck().get(roomId, turn, userId);
+        if (saved === quest && previous.turn === turn && previous.text === text && Boolean(previous.confirmed) === confirmed) return false;
         throw conflict('REQUEST_CONFLICT', '这次请求已用于另一份行动。');
       }
       if (room.phase !== 'COLLECTING' || room.turn !== turn || room.deadline === null || now >= room.deadline) {
@@ -429,6 +467,11 @@ export class GameStore {
       const result = this.db.prepare(`INSERT OR IGNORE INTO actions (room_id, turn, user_id, request_id, text, confirmed)
         VALUES (?, ?, ?, ?, ?, ?)`).run(roomId, turn, userId, requestId, text, Number(confirmed));
       if (!result.changes) throw conflict('ACTION_SUBMITTED', '这一回合的行动已经提交。');
+      if (quest) {
+        if (!storyState(room).v3) throw conflict('QUEST_INVALID', '当前剧本没有可参与的调查。');
+        this.db.prepare('INSERT INTO quest_actions (room_id, turn, user_id, command) VALUES (?, ?, ?, ?)')
+          .run(roomId, turn, userId, quest);
+      }
       const submitted = this.db.prepare('SELECT count(*) FROM actions WHERE room_id = ? AND turn = ?')
         .pluck().get(roomId, turn);
       if (submitted === room.player_count) this.lock(room, now, resolveMs);
@@ -543,13 +586,15 @@ export class GameStore {
   engineInput(pending: PendingTurn): EngineInput | null {
     const room = this.room(pending.roomId);
     if (!room || room.phase !== 'RESOLVING' || room.turn !== pending.turn) return null;
-    const rows = this.db.prepare(`SELECT m.role_id AS roleId, a.text, a.confirmed
-      FROM actions a JOIN members m ON m.room_id = a.room_id AND m.user_id = a.user_id
-      WHERE a.room_id = ? AND a.turn = ? ORDER BY m.rowid`).all(room.id, room.turn) as { roleId: string; text: string | null; confirmed: number }[];
-    const actions = rows.map(({ roleId, text, confirmed }) => ({ roleId, text, ...(confirmed ? { confirmed: true } : {}) }));
-    const recent = this.db.prepare('SELECT text FROM turns WHERE room_id = ? ORDER BY turn DESC LIMIT 2')
+    const rows = this.db.prepare(`SELECT m.role_id AS roleId, a.text, a.confirmed, q.command AS quest
+      FROM actions a LEFT JOIN quest_actions q USING(room_id, turn, user_id) JOIN members m ON m.room_id = a.room_id AND m.user_id = a.user_id
+      WHERE a.room_id = ? AND a.turn = ? ORDER BY m.rowid`).all(room.id, room.turn) as { roleId: string; text: string | null; confirmed: number; quest: string | null }[];
+    const actions = rows.map(({ roleId, text, confirmed, quest }) => ({ roleId, text, ...(quest ? { quest } : {}), ...(confirmed ? { confirmed: true } : {}) }));
+    const recent = this.db.prepare('SELECT text FROM turns WHERE room_id = ? ORDER BY turn DESC LIMIT 6')
       .pluck().all(room.id) as string[];
-    return { state: storyState(room), turnNumber: room.turn, actions, recentPublicSummaries: recent.reverse(), deadlineAt: pending.deadlineAt };
+    const history = recent.reverse();
+    return { state: storyState(room), turnNumber: room.turn, actions,
+      recentPublicSummaries: history.slice(-2), memoryPublicSummaries: history, deadlineAt: pending.deadlineAt };
   }
 
   reserveTurn(pending: PendingTurn, now: number) {
@@ -567,20 +612,26 @@ export class GameStore {
 
   countAttempt(pending: PendingTurn, phase: AttemptPhase, now: number, reviewed = false) {
     const column = phase === 'referee' ? 'referee_attempts' : 'narration_attempts';
-    const limit = phase === 'referee' ? (reviewed ? 4 : 2) : 1;
+    const limit = modelAttemptLimit(reviewed, phase);
     return this.db.prepare(`UPDATE rooms SET ${column} = ${column} + 1
       WHERE id = ? AND turn = ? AND phase = 'RESOLVING' AND resolve_by > ? AND ${column} < ?`)
       .run(pending.roomId, pending.turn, now, limit).changes > 0;
   }
 
-  settle(pending: PendingTurn, resolution: StoryResolution, now: number, turnMs: number) {
+  settle(pending: PendingTurn, resolution: StoryResolution, now: number, turnMs: number, monitor?: MonitorTurn) {
     return this.db.transaction(() => {
       const room = this.room(pending.roomId);
       if (!room || room.phase !== 'RESOLVING' || room.turn !== pending.turn) return false;
       const state = storyState(room);
       const scene = state.chapter ? chapterScene(state.chapter) : state.v3 ? v3Scene(state) : state.v2 ? v2Scene(state) : getScene(state);
+      const input = state.v3 ? this.engineInput(pending) : null;
+      const roles = this.members(room.id).flatMap(m => m.role_id ? [m.role_id] : []);
+      if (input) input.actions = input.actions.filter(action => roles.includes(action.roleId));
+      const nextState = settledState(state, resolution, room.turn, roles, input ? joinQuestCommands(sideInput(input)) : []);
       this.db.prepare('INSERT INTO turns (room_id, turn, scene, text, mode, state_json) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(room.id, room.turn, scene.title, resolution.publicText, resolution.mode, JSON.stringify(resolution.state));
+        .run(room.id, room.turn, scene.title, resolution.publicText, resolution.mode, JSON.stringify(nextState));
+      if (monitor) this.db.prepare('INSERT INTO turn_monitor (room_id, turn, summary) VALUES (?, ?, ?)')
+        .run(room.id, room.turn, JSON.stringify(monitor));
       const usersByRole = new Map(this.members(room.id).map((member) => [member.role_id, member.user_id]));
       const insertClue = this.db.prepare('INSERT INTO clues (room_id, turn, user_id, id, title, text) VALUES (?, ?, ?, ?, ?, ?)');
       for (const clue of resolution.privateClues) {
@@ -598,7 +649,14 @@ export class GameStore {
       }
       const writeResult = this.db.prepare(`UPDATE actions SET result_json = ?, feedback_kind = ?, feedback_text = ?
         WHERE room_id = ? AND turn = ? AND user_id = ? AND result_json IS NULL`);
-      for (const { roleId, result, missed } of resolution.actionResults ?? []) {
+      const results = new Map((resolution.actionResults ?? []).map(row => [row.roleId, row]));
+      if (input) for (const row of questReceipts(sideInput(input), nextState, resolution.evaluatedQuests ?? [])) {
+        const main = results.get(row.roleId);
+        if (main && input.actions.some(a => a.roleId === row.roleId && a.quest)) {
+          main.result = { ...main.result, text: main.result.text + '\n调查 · ' + row.result.text };
+        } else results.set(row.roleId, row);
+      }
+      for (const { roleId, result, missed } of results.values()) {
         const userId = usersByRole.get(roleId);
         const legacyKind = missed ? 'skipped' : result.kind === 'accept' || result.kind === 'partial' ? 'applied' : 'no_effect';
         if (!userId || writeResult.run(JSON.stringify(result), legacyKind, result.text, room.id, room.turn, userId).changes !== 1) {
@@ -610,7 +668,7 @@ export class GameStore {
       this.db.prepare(`UPDATE rooms SET phase = ?, turn = ?, deadline = ?, resolve_by = NULL,
         story_state = ?, outcome = ?, reveals = ? WHERE id = ?`).run(
         ending ? 'ENDED' : 'COLLECTING', ending ? room.turn : room.turn + 1, ending ? null : now + (state.chapter ? Math.min(turnMs,180000) : turnMs),
-        JSON.stringify(resolution.state), ending ? JSON.stringify(outcome) : null,
+        JSON.stringify(nextState), ending ? JSON.stringify(outcome) : null,
         ending ? JSON.stringify(resolution.reveals) : null, room.id,
       );
       this.bump(room.id, now);
@@ -678,6 +736,7 @@ export class GameStore {
       const view = state.chapter ? chapterView({...state.chapter,turn:row.turn},viewer!.role_id!,players) : projectV3(archived, viewerRole, players, row.turn);
       return [{
         act: row.turn,
+        dynamicWorld: worldView(state.dynamic, viewer?.role_id),
         scene: row.scene,
         timeLabel: view.timeLabel,
         locationName: view.locationName,
@@ -757,6 +816,7 @@ export class GameStore {
     }));
     return {
       ...this.summary(room, viewerId), revision: room.revision, serverTime: now, hostId: room.host_id, viewerId,
+      dynamicWorld: worldView(state.dynamic, chapterRole?.id ?? ownId),
       turn: room.turn, deadline: room.deadline,
       storyVersion: room.scenario_version,
       ...(state.v2 ? { handlerMode: state.v2.mode, ...(ownId ? { v2: projectV2(state.v2, ownId, room.turn) } : {}) } : {}),
@@ -792,13 +852,14 @@ export class GameStore {
       .pluck().all(roomId) as number[];
     return {
       roomId, scenarioTitle: room.scenario_title, displayTitle: this.summary(room, viewerId).displayTitle,
+      dynamicWorld: worldView(state.dynamic, chapterId),
       scriptId: room.scenario_id, ending, truth: state.chapter?chapterTruth(state.chapter,ending):this.truth(ending),
       actions: turnNumbers.map((turn) => this.sharedActions(roomId, turn)),
       turns: this.history(roomId, viewerId, this.privateClues(roomId, viewerId)),
       reveals: room.reveals ? fromJson<Clue[]>(room.reveals) : [],
       ...(state.v2 && role ? { epilogue: epilogue(state.v2, role, ending.id) } : {}),
       ...(state.chapter && chapterId?{epilogue:chapterEpilogue(state.chapter,chapterId)}:{}),
-      ...(state.v3 && role ? { epilogue: epilogueV3(state.v3, role, ending.id) } : {}),
+      ...(state.v3 && role ? { epilogue: [epilogueV3(state.v3, role, ending.id), questEpilogue(state.dynamic, role)].filter(Boolean).join('\n\n') } : {}),
       ...(finalView ? { role: finalView.role, people: finalView.people } : {}),
       comments: this.comments(roomId, viewerId), storyVersion: room.scenario_version,
     };

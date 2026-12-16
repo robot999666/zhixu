@@ -15,7 +15,7 @@ export function createV3ReviewPipeline(
   adjudicateV3: V3Adjudicator | undefined,
   narrateV3: V3Narrator | undefined,
   critic: Critic | undefined,
-  maxReviewRounds = 1,
+  maxReviewRounds?: number,
 ): TurnPipeline {
   return reviewedTurn<import('./v3-model.js').V3Ruling[]>(
     'v3',

@@ -1,6 +1,6 @@
 import type { CritiqueDimension, CritiqueReport, CritiqueViolation } from './agent.js';
 import type { EngineInput } from './rules.js';
-import type { V3Ruling } from './v3-model.js';
+import { mayReadContact, type V3Ruling } from './v3-model.js';
 import { knows, type V2State } from './v2-state.js';
 import { v2Evidence, v2Facts, type EvidenceId, type FactId, type LocationId, type RoleId } from './v2-content.js';
 import { v3EvidenceLocations, v3FactLocations } from './v3-content.js';
@@ -46,7 +46,7 @@ export function deterministicReview(
       const atLocation = (v3FactLocations[factId] ?? []).includes(location);
       const known = visible.has(factId);
       const protectedFact = v2Facts[factId]?.protected === true;
-      if (protectedFact && !known) {
+      if (protectedFact && !known && !(factId === 'F11' && mayReadContact(world, role))) {
         violations.push({
           dimension: 'fact_consistency',
           diagnosis: `授予了受保护事实 ${factId}（${v2Facts[factId]?.title ?? ''}），但角色 ${role} 尚未实际查看。`,
@@ -83,7 +83,7 @@ export function deterministicReview(
 
 export function needsSemanticReview(input: EngineInput, rulings: readonly V3Ruling[]): boolean {
   return rulings.some((ruling) =>
-    ruling.irreversible
+    ruling.irreversible || !!ruling.operation
     || /替|代|替.{0,6}签|替.{0,6}同意|替.{0,6}决定|替.{0,6}销毁|替.{0,6}报警/.test(ruling.privateText)
     || /替|代/.test(ruling.understood));
 }

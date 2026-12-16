@@ -2,7 +2,7 @@ import type { Interpretation } from './chapter-pipeline.js';
 import { act, editions, last, link, parts, personName, scene, step, train, type Chapter } from './editions.js';
 import type { EngineInput, StoryResolution } from './rules.js';
 
-const endings = {
+export const endings = {
   A: [
     '下一站，江心路',
     '08:30。表针走过那道刻痕，站在门前的人一起跨上站台。鞋上的咖啡还热，手机里积压的消息一齐响起。',

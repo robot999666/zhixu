@@ -1,3 +1,5 @@
+import { retrieveMemory } from './memory.js';
+import { archiveOperations } from '@night/shared';
 import { z } from 'zod';
 import type { AttemptGate, ModelResolverOptions } from './model.js';
 import { createModelClient } from './model.js';
@@ -5,7 +7,7 @@ import type { DowngradeReason, EngineInput, ModelUsage } from './rules.js';
 import { v2Evidence, v2Facts, v2Scenario, type FactId, type LocationId, type RoleId } from './v2-content.js';
 import { evidenceTitle, factText, knows, roleName, type V2State } from './v2-state.js';
 import {
-  v3EvidenceLocations, v3FactLocations, v3FactTitles, v3LocationCopy, v3ObjectNotes, v3RoleBrief,
+  canonicalTruth, v3EvidenceLocations, v3FactLocations, v3FactTitles, v3LocationCopy, v3ObjectNotes, v3RoleBrief,
 } from './v3-content.js';
 import { v3TimeLabel } from './v3-state.js';
 
@@ -21,6 +23,7 @@ const entrySchema = z.object({
   gainedEvidenceIds: z.array(z.string().min(1).max(64)).max(3).default([]),
   moveTo: z.enum(['archive', 'reading', 'power', 'vault', 'hall']).nullable().default(null),
   decision: stanceSchema.default(null),
+  operation: z.enum(archiveOperations).nullable().optional(),
   irreversible: z.boolean().default(false),
   observation: z.string().trim().max(240).nullable().default(null),
 });
@@ -50,21 +53,16 @@ function parse(text: string | null) {
   catch { return undefined; }
 }
 
-const canonicalTruth = [
-  '1996 年青石桥引桥垮塌后，周启明被追责，但事故当夜真正不在岗的是时任管理人员韩世平。',
-  '1998 年，陈立言受韩世平影响，把周启明后来补签的一页补进原册。韩世平现在是第三档案馆馆长。',
-  '今晚有人把真正的签到册换出柜子，藏进地下二层 D-09 待销毁箱；柜内留下的是 C-97 复写纸做的替代件。',
-  '停电发生在调包之后，是为了让所有人误以为档案是在黑暗里失踪的。',
-  '四名玩家不是幕后主使。他们可能有疏失、隐瞒或擅自移动材料，但不能被模型改写成馆长本人或凭空新增主谋。',
-].join('\n');
+
+export function mayReadContact(world: V2State, role: RoleId) {
+  const original = world.evidence['original-dossier'];
+  return world.locations[role] === 'vault' && !!original && !original.destroyed
+    && (original.holder === role || original.viewers.includes(role));
+}
 
 function allowedFacts(world: V2State, role: RoleId, location: LocationId, known: readonly FactId[]) {
-  const original = world.evidence['original-dossier'];
   return (Object.keys(v2Facts) as FactId[]).filter((id) => {
-    if (id === 'F11' && !known.includes(id)) {
-      return location === 'vault' && !!original && !original.destroyed
-        && (original.holder === role || original.viewers.includes(role));
-    }
+    if (id === 'F11' && !known.includes(id)) return mayReadContact(world, role);
     if (v2Facts[id].protected && !known.includes(id)) return false;
     return (v3FactLocations[id] ?? []).includes(location);
   }).map((id) => ({
@@ -78,6 +76,7 @@ function allowedFacts(world: V2State, role: RoleId, location: LocationId, known:
 function payload(input: EngineInput, critiqueFeedback?: readonly { dimension: string; diagnosis: string }[]) {
   const state = input.state.v3;
   if (!state) throw new Error('Missing v3 state');
+  input.observeStage?.('retrieve');
   const actors = input.actions.flatMap((action) => {
     const role = action.roleId as RoleId;
     if (action.text === null || !(role in v3RoleBrief)) return [];
@@ -90,13 +89,19 @@ function payload(input: EngineInput, critiqueFeedback?: readonly { dimension: st
       roleId: role,
       name: roleName(role),
       text: action.text,
+      confirmed: action.confirmed === true,
       location,
       locationDescription: v3LocationCopy[location],
       privateBrief: v3RoleBrief[role],
+      personalMemory: retrieveMemory(input, role, action.text, 'personal'),
       knownFacts: known.map((id) => ({ id, title: v3FactTitles[id] ?? v2Facts[id].title, text: factText(state.world, id, false) })),
       visibleItems,
       allowedFacts: allowedFacts(state.world, role, location, known),
-      allowedEvidence: Object.keys(v2Evidence).filter((id) => (v3EvidenceLocations[id] ?? []).includes(location)),
+      allowedEvidence: Object.keys(v2Evidence).filter((id) => {
+        const item = state.world.evidence[id];
+        return (v3EvidenceLocations[id] ?? []).includes(location) && !item?.destroyed
+          && (!item?.holder || item.holder === role);
+      }),
     }];
   });
   return {
@@ -127,6 +132,7 @@ const adjudicator = {
     'moveTo 表示玩家本轮最终所在地；没有明确移动时为 null。decision 只在玩家明确表达对原件的最终处理意见时返回 publish、redacted、seal 或 destroy，否则为 null。',
     'outcome 取 accept（行动成立）、partial（只完成一部分）、blocked（缺少条件被挡住）或 defer（需下一轮确认）；先执行可行部分，纯试探、观察和询问也应有反应，不得因为问号而拦截。绝大多数成立行动用 accept。irreversible 表示是否不可逆/高风险。observation 是可选的私密环境备注，没有时写 null。',
     '玩家之间不能互相代替同意。若行动替别人答应、交出别人的东西或强迫他人作出不可逆选择，privateText 要说明边界并给出玩家自己能做的替代做法，publicBeat 不写虚假结果。',
+    'operation 为 police（报警）、destroy（销毁原件）、submit（向窗口提交原件）或 null。仅对明确要求立即执行的单项指令填写。否定、假设、询问、转述和行动意向均为 null。单独提交“报警”“销毁原件”或“提交原件”并确认才能执行。不能根据 confirmed 倒推意图。未确认不得宣称成功。',
     '销毁、破封、合闸、脱敏、报警、公示和公开受保护身份属于不可逆或高风险行为。识别到时 irreversible=true；如果本轮没有确认位，privateText 要自然询问是否确认，但不得宣称已经执行。',
     '评论区的协调消息不是剧情行动。只把 actors.text 当作本轮真正提交的行动。玩家提出剧本外的小细节时，可以作为 observation 记住环境反应，但不得据此新增核心证据。',
     '只返回 JSON 对象，根键 entries 是数组。每个有文本的 roleId 恰好一条，不得重复角色，不得为没有行动的人生成结果。',
@@ -171,7 +177,8 @@ export function createV3Adjudicator(options: ModelResolverOptions): V3Adjudicato
       const result = await session.request('referee', attempt, prompt, payload(input, critiqueFeedback));
       const raw=parse(result.content);
       const envelope = envelopeSchema.safeParse(Array.isArray(raw)?{entries:raw}:raw);
-      if (envelope.success) {
+      const active = input.actions.filter((a) => a.text !== null);
+      if (envelope.success && envelope.data.entries.length === active.length) {
         const entries = input.actions.flatMap((action) => {
           if (action.text === null) return [];
           const value = envelope.data.entries.find((row) => typeof row === 'object' && row !== null
@@ -179,7 +186,7 @@ export function createV3Adjudicator(options: ModelResolverOptions): V3Adjudicato
           const entry = validRuling(value, input);
           return entry ? [entry] : [];
         });
-        if (entries.length === input.actions.filter(({ text }) => text !== null).length) {
+        if (entries.length === active.length) {
           return { entries, usage: session.usage, downgradeReason: null };
         }
         downgradeReason = 'invalid_referee_output';
@@ -232,6 +239,14 @@ export function createV3Narrator(options: ModelResolverOptions): V3Narrator {
       allowedObjects: Object.values(v3ObjectNotes).flatMap((notes) => notes.map((note) => note.name)),
     });
     const parsed = narrationSchema.safeParse(parse(result.content));
+    if (parsed.success) {
+      const text = parsed.data.text;
+      const visible = input.publicBeats.join(' ');
+      const details = text.match(/周小满|住址|联系方式|电话号码|捐赠人身份|许棠|罗舟|陆岑|宋遥|报警|销毁|移交|取走|拿到|公开原件/gu) ?? [];
+      if (details.some(detail => !visible.includes(detail)) || /1[3-9]\d{9}|系统提示|私密目标/u.test(text)) {
+        return { text: null, usage: session.usage, downgradeReason: 'invalid_narration_output' };
+      }
+    }
     return {
       text: parsed.success ? parsed.data.text : null,
       usage: session.usage,

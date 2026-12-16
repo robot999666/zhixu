@@ -54,15 +54,19 @@ for (const id of ['line-two', 'reunion'] as const) {
     });
     assert.equal(result.mode, 'model');
     assert.deepEqual(phases, ['referee', 'referee', 'referee', 'referee', 'narration']);
+    assert.deepEqual(result.trace?.stages, ['adjudicate', 'critique', 'adjudicate', 'critique', 'settle', 'narrate']);
     assert.match(requests[2], /更正目标/);
     assert(!requests[4].includes(input.actions[0].text));
     assert.deepEqual(result.state.chapter?.known[roleId], [1]);
     assert.deepEqual(result.usage, { inputTokens: 50, outputTokens: 15 });
-    queue.push({ entries:[{roleId, intent:'inspect',item:0,observation:''}] }, rejected, { entries:[{roleId, intent:'inspect',item:0,observation:''}] }, rejected);
+    queue.push({ entries:[{roleId, intent:'inspect',item:0,observation:''}] }, rejected,
+      { entries:[{roleId, intent:'inspect',item:0,observation:''}] }, rejected,
+      { entries:[{roleId, intent:'inspect',item:0,observation:''}] }, rejected);
     const fallback = await p.run(input, () => true);
     assert.equal(fallback.mode, 'fallback');
     assert.deepEqual(fallback.state, p.runMock(input).state);
-    assert.equal(requests.length, 9);
+    assert.equal(requests.length, 11);
+    assert.equal(fallback.trace?.revisions, 2);
     queue.push({ entries:[{roleId, intent:'inspect',item:1,observation:''}] }, { violations: [] },
       { line: '她把录音笔举到耳边，听见了一声轻响。' });
     const invented = await p.run(input, () => true);
@@ -117,7 +121,8 @@ test('午夜档案室 · 未通过复审的裁决不可落库', async () => {
     },
   }).pipelineFor(input);
   const result = await pipeline.run(input, () => true);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
+  assert.equal(result.trace?.rejected.length, 3);
   assert.equal(result.mode, 'fallback');
   assert(!result.publicText.includes('不应公开'));
 });

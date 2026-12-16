@@ -24,7 +24,7 @@ test('v1 rooms expose script selection, private titles, archives, truth and per-
     const response = await fetch(origin + '/api/v1' + path, {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: {
-        'X-Zhixu-Client-Version': '1.3.0',
+        'X-Zhixu-Client-Version': '1.4.0',
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },

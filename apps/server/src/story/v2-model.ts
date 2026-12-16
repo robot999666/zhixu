@@ -170,7 +170,7 @@ function responseFor(text: string): V2Intent['response'] {
   return null;
 }
 
-function freshIntent(actionId: string, text: string): V2Intent {
+export function freshIntent(actionId: string, text: string): V2Intent {
   return {
     actionId, location: null, targetRoleId: null, itemId: null, factId: null, requestId: null,
     requestedActionId: null, visibility: visibilityFor(text), route: null, addressee: null, response: null, quote: null,

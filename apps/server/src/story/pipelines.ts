@@ -29,7 +29,8 @@ export function buildWorkflow(deps: PipelineDeps): Workflow {
     .register(createV1Pipeline(deps.resolveModel))
     .register(createV2Pipeline(deps.interpretV2, deps.narrateV2))
     .register(createV3ReviewPipeline(
-      deps.adjudicateV3 ?? (model && createV3Adjudicator(model)),
+      // The registered game path must never run an unreviewed judge.
+      (deps.critic || model) ? deps.adjudicateV3 ?? (model && createV3Adjudicator(model)) : undefined,
       deps.narrateV3 ?? (model && createV3Narrator(model)),
       deps.critic ?? (model && createCriticAgent(model)),
     ));

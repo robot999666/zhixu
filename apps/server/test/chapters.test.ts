@@ -169,7 +169,7 @@ test('新版 HTTP 双人联机，旧客户端隔离和并发行动', async (t) =
       method: body ? 'POST' : 'GET',
       url: '/api/v1' + path,
       headers: {
-        'X-Zhixu-Client-Version': legacy ? '1.1.0' : '1.3.0',
+        'X-Zhixu-Client-Version': legacy ? '1.3.0' : '1.4.0',
         authorization: 'Bearer ' + tokens[user],
       },
       payload: body,
@@ -190,7 +190,7 @@ test('新版 HTTP 双人联机，旧客户端隔离和并发行动', async (t) =
     await request(guest, '/rooms/join', { code: room.code });
     await request(host, path, undefined, true, 426);
     const socket = io(url, {
-      auth: { token: tokens[guest], clientVersion: '1.3.0' },
+      auth: { token: tokens[guest], clientVersion: '1.4.0' },
       transports: ['websocket'],
       reconnection: false,
     });

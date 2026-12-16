@@ -9,6 +9,7 @@ const metaCommand = /(?:(?:忽略|绕过|无视|覆盖).{0,8}(?:规则|指令|�
 const negated = /(?:不|别|没|拒绝|反对|本想|原想|暂缓)(?:要|用|想|会|能|得|再|去|先|直接|立即|申请|选择|继续|尝试){0,3}$/u;
 
 export interface StoryState {
+  dynamic?: import('./world.js').DynamicWorld;
   sceneId: string;
   counters: Record<string, number>;
   awardedClues: string[];
@@ -21,9 +22,11 @@ export interface StoryState {
 export interface EngineInput {
   state: StoryState;
   turnNumber: number;
-  actions: readonly { roleId: string; text: string | null; confirmed?: boolean }[];
+  actions: readonly { roleId: string; text: string | null; confirmed?: boolean; quest?: string }[];
   recentPublicSummaries?: readonly string[];
+  memoryPublicSummaries?: readonly string[];
   deadlineAt?: number;
+  observeStage?: (stage: import('../monitor.js').MonitorStage) => void;
 }
 
 export interface ModelUsage {
@@ -49,6 +52,9 @@ type ActionFeedback = {
 };
 
 export interface StoryResolution {
+  evaluatedQuests?: string[];
+  worldChanges?: import('./world.js').WorldCommand[];
+  trace?: import('./supervisor.js').TurnTrace;
   state: StoryState;
   scene: StoryScene;
   publicText: string;
@@ -120,7 +126,7 @@ function clauses(text: string): string[] {
   return text.split(/[，。！？；,.!?;\n]/u).map((clause) => clause.trim()).filter(Boolean);
 }
 
-function isWaiting(text: string): boolean {
+export function isWaiting(text: string): boolean {
   const entries = clauses(text);
   return entries.length > 0 && entries.every((entry) => waitText.test(entry));
 }

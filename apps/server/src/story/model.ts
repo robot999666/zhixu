@@ -1,3 +1,4 @@
+import { turnBudget } from './turn-budget.js';
 import { z } from 'zod';
 import {
   applyEffects,
@@ -10,8 +11,8 @@ import {
   type StoryResolution,
 } from './rules.js';
 
-const maxTurnMs = 120_000;
-const maxRefereeMs = 45_000;
+const maxTurnMs = turnBudget.seconds * 1000;
+const maxRefereeMs = maxTurnMs;
 const maxNarrationMs = 30_000;
 const maxResponseBytes = 64 * 1024;
 

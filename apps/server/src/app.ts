@@ -1,3 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { monitorTurn, type LiveTurn } from './monitor.js';
+import { turnBudget } from './story/turn-budget.js';
+import { TurnSupervisor } from './story/supervisor.js';
+import { createStoryDirector } from './story/side-quests.js';
 import Fastify, { type FastifyRequest } from 'fastify';
 import { Server } from 'socket.io';
 import type { z } from 'zod';
@@ -7,14 +12,14 @@ import {
 } from '@night/shared';
 import { checkPassword, getAccounts, issueSession, tokenDigest, type Account } from './auth.js';
 import { GameError, GameStore, type CommentInput, type PendingTurn } from './store.js';
-import { buildWorkflow, type DowngradeReason, type EngineInput, type ModelResolver, type StoryResolution, type Workflow } from './story/index.js';
+import { buildWorkflow, type EngineInput, type ModelResolver, type StoryResolution } from './story/index.js';
 import type { V2Interpreter, V2PublicNarrator } from './story/v2-model.js';
 import type { V3Adjudicator, V3Narrator, V3Ruling } from './story/v3-model.js';
 import type { Agent, CritiqueReport } from './story/index.js';
 import { scriptCatalog } from './story/catalog.js';
 
 const maxConcurrentResolutions = 2;
-const clientVersion = '1.3.0';
+const clientVersion = '1.4.0';
 
 interface ServerOptions {
   modelOptions?: import('./story/model.js').ModelResolverOptions;
@@ -76,15 +81,15 @@ export function buildServer(options: ServerOptions) {
   const byId = new Map(accounts.map((account) => [account.id, account]));
   const now = options.clock ?? Date.now;
   const turnMs = (options.turnSeconds ?? 90) * 1000;
-  const resolveMs = (options.resolveSeconds ?? 45) * 1000;
-  const workflow: Workflow = buildWorkflow({
+  const resolveMs = (options.resolveSeconds ?? turnBudget.seconds) * 1000;
+  const supervisor = new TurnSupervisor(buildWorkflow({
     modelOptions: options.modelOptions, resolveModel: options.resolveModel,
     interpretV2: options.interpretV2,
     narrateV2: options.narrateV2,
     adjudicateV3: options.adjudicateV3,
     narrateV3: options.narrateV3,
     critic: options.critic,
-  });
+  }), options.modelOptions && createStoryDirector(options.modelOptions));
   const store = new GameStore(options.databasePath);
   const app = Fastify({
     logger: options.logger ?? false,
@@ -103,6 +108,8 @@ export function buildServer(options: ServerOptions) {
   let closed = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   const inFlight = new Map<string, Promise<void>>();
+  const monitorLive = new Map<string, LiveTurn>();
+  const monitorLimits = new RateLimit();
 
   function identify(raw: unknown) {
     const digest = tokenDigest(raw);
@@ -183,35 +190,42 @@ export function buildServer(options: ServerOptions) {
   });
 
   function finalize(pending: PendingTurn, resolution: StoryResolution) {
-    if (!store.settle(pending, resolution, now(), turnMs)) return;
+    const current = monitorLive.get(pending.roomId);
+    const live = current?.turn === pending.turn ? current : undefined;
+    const time = now();
+    const duration = live ? time - live.startedAt : resolveMs - (pending.deadlineAt - time);
+    const monitor = monitorTurn(pending.turn, resolution, duration, live);
+    if (!store.settle(pending, resolution, time, turnMs, monitor)) return;
     app.log.info({
       roomId: pending.roomId, turn: pending.turn, mode: resolution.mode,
-      downgradeReason: resolution.downgradeReason, usage: resolution.usage,
-      resolveDurationMs: Math.max(0, resolveMs - (pending.deadlineAt - now())),
+      downgradeReason: resolution.downgradeReason, usage: resolution.usage, trace: resolution.trace,
+      resolveDurationMs: monitor.durationMs,
     }, 'turn settled');
     notify(pending.roomId);
   }
 
-  function fallback(input: EngineInput, reason: DowngradeReason | null = null) {
-    return workflow.pipelineFor(input).fallback(input, reason);
-  }
-
-  function runModel(pending: PendingTurn, input: EngineInput) {
+  function runModel(pending: PendingTurn, input: EngineInput, plan: ReturnType<TurnSupervisor['plan']>) {
+    const live: LiveTurn = { turn: pending.turn, stages: ['plan'], startedAt: now(),
+      requests: { referee: 0, narration: 0 } };
+    monitorLive.set(pending.roomId, live);
+    input = { ...input, observeStage(stage) {
+      if (live.stages.length < 60 && live.stages.at(-1) !== stage) live.stages.push(stage);
+    } };
     const job = Promise.resolve().then(async () => {
       if (closed) return;
-      let resolution: StoryResolution;
-      try {
-        const gate: Parameters<ModelResolver>[1] = (attempt) => !closed && store.countAttempt(pending, attempt.phase, now(), !!(input.state.v3 || input.state.chapter));
-        resolution = await workflow.pipelineFor(input).run(input, gate);
-      } catch {
-        resolution = fallback(input, 'resolver_exception');
-      }
-      if (!closed) {
-        if (now() >= pending.deadlineAt) resolution = { ...fallback(input, 'turn_deadline'), usage: resolution.usage };
-        finalize(pending, resolution);
-      }
+      const resolution = await supervisor.runModel(input, plan,
+        attempt => {
+          const admitted = !closed && store.countAttempt(pending, attempt.phase, now(), plan.pipeline.reviewed === true);
+          if (admitted) live.requests[attempt.phase]++;
+          return admitted;
+        },
+        now);
+      if (!closed) finalize(pending, resolution);
     }).catch(() => app.log.error({ roomId: pending.roomId, turn: pending.turn }, 'turn settlement failed'))
-      .finally(() => { inFlight.delete(pending.roomId); });
+      .finally(() => {
+        inFlight.delete(pending.roomId);
+        monitorLive.delete(pending.roomId);
+      });
     inFlight.set(pending.roomId, job);
   }
 
@@ -222,19 +236,12 @@ export function buildServer(options: ServerOptions) {
     for (const pending of store.pending()) {
       const input = store.engineInput(pending);
       if (!input) continue;
-      if (time >= pending.deadlineAt) {
-        finalize(pending, fallback(input, 'turn_deadline'));
-      } else if (input.actions.every((action) => action.text === null)) {
-        finalize(pending, fallback(input));
-      } else if (options.mode === 'mock') {
-        finalize(pending, workflow.pipelineFor(input).runMock(input));
+      const plan = supervisor.plan(input, options.mode, time);
+      if (plan.route !== 'model') {
+        finalize(pending, supervisor.runLocal(input, plan, plan.route));
       } else if (inFlight.size < maxConcurrentResolutions && !inFlight.has(pending.roomId)) {
-        if (store.reserveTurn(pending, time)) runModel(pending, input);
-        else {
-          const local = fallback(input, 'attempt_denied');
-          local.publicText += '\n\n本局已达到今日模型额度，接下来由本地规则继续推演。';
-          finalize(pending,local);
-        }
+        if (store.reserveTurn(pending, time)) runModel(pending, input, plan);
+        else finalize(pending, supervisor.runLocal(input, plan, 'daily_limit'));
       }
     }
     for (const socket of io.sockets.sockets.values()) {
@@ -274,6 +281,20 @@ export function buildServer(options: ServerOptions) {
     }
   });
 
+  const monitorAssets = [
+    ['/monitor', 'index.html', 'text/html; charset=utf-8'],
+    ['/monitor/style.css', 'style.css', 'text/css; charset=utf-8'],
+    ['/monitor/client.js', 'client.js', 'text/javascript; charset=utf-8'],
+  ] as const;
+  for (const [path, file, type] of monitorAssets) {
+    app.get(path, async (_request, reply) => reply.type(type)
+      .header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+      .header('Cache-Control', 'no-store')
+      .header('X-Content-Type-Options', 'nosniff')
+      .send(readFileSync(new URL('../monitor/' + file, import.meta.url), 'utf8')
+        .replace('__CLIENT_VERSION__', clientVersion)));
+  }
+
   void app.register(async (api) => {
     api.addHook('onRequest', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); });
     api.addHook('preHandler', async (request) => {
@@ -306,6 +327,20 @@ export function buildServer(options: ServerOptions) {
         if (socket.data.digest === digest) socket.disconnect(true);
       }
       return reply.code(204).send();
+    });
+
+    api.get('/monitor/rooms', async request => ({
+      rooms: store.monitorRooms(authenticated(request).account.id),
+    }));
+    api.get('/monitor/rooms/:id', async request => {
+      const user = authenticated(request).account.id;
+      if (!monitorLimits.take(user, now(), 150)) throw limited();
+      const id = requestRoomId(request);
+      const room = store.roomMonitor(id, user);
+      const live = monitorLive.get(id);
+      return { ...room, live: live?.turn === room.turn && room.phase === 'RESOLVING' ? {
+        turn: live.turn, stages: live.stages, requests: live.requests, durationMs: Math.max(0, now() - live.startedAt),
+      } : null };
     });
 
     api.get('/rooms', async (request) => ({ rooms: store.listRooms(authenticated(request).account.id) }));
@@ -371,8 +406,8 @@ export function buildServer(options: ServerOptions) {
     api.post('/rooms/:id/action', async (request) => {
       const { account } = authenticated(request);
       const roomId = requestRoomId(request);
-      const { turn, requestId, text, confirmed } = parse(submitActionSchema, request.body);
-      if (store.submit(roomId, account.id, turn, requestId, text, now(), resolveMs, confirmed)) {
+      const { turn, requestId, text, confirmed, quest } = parse(submitActionSchema, request.body);
+      if (store.submit(roomId, account.id, turn, requestId, text, now(), resolveMs, confirmed, quest)) {
         notify(roomId);
         if (options.automaticTicks !== false) kick();
       }

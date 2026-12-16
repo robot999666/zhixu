@@ -54,6 +54,7 @@ export function createCriticAgent(options: import('./model.js').ModelResolverOpt
         roleId: ruling.roleId,
         roleName: roleName(ruling.roleId as RoleId),
         understood: ruling.understood,
+        operation: ruling.operation ?? null,
         outcome: ruling.outcome,
         publicBeat: ruling.publicBeat,
         decision: ruling.decision,
@@ -77,7 +78,7 @@ export function createCriticAgent(options: import('./model.js').ModelResolverOpt
       const deterministic = deterministicReview(input, rulings);
       let usage;
       let semantic: CritiqueViolation[] = [];
-      if (needsSemanticReview(input, rulings)) {
+      if (!deterministic.violated && needsSemanticReview(input, rulings)) {
         try {
           const checked = await semanticReview(input, rulings, gate);
           usage = checked.usage;

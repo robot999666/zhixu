@@ -1,3 +1,4 @@
+export { archiveHesitation, archiveNeedsConfirmation, archiveOperation, archiveOperations } from './archive-action.ts';
 import { z } from 'zod';
 
 export const capacitySchema = z.union([z.literal(2), z.literal(3), z.literal(4)]);
@@ -18,6 +19,7 @@ export const submitActionSchema = z.object({
   requestId: z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/),
   text: z.string().trim().min(1).max(500),
   confirmed: z.boolean().optional(),
+  quest: z.string().trim().max(300).regex(/^(?:加入支线 #[\w-]{1,48}|(?:调查|追查)支线 #[\w-]{1,48}：\S.*)$/su).optional(),
 }).strict();
 export const roomIdSchema = z.object({ roomId: z.string().min(1).max(64) }).strict();
 export const revisionSchema = roomIdSchema.extend({ revision: z.number().int().nonnegative() });
@@ -148,7 +150,23 @@ export const turnViewSchema = z.object({
   ownFeedback: actionFeedbackSchema.optional(),
   ownResult: v2ActionResultSchema.optional(),
 });
+export const worldStatusSchema = z.enum(['proposed', 'active', 'completed', 'failed', 'expired', 'rejected']);
+export const dynamicWorldSchema = z.object({
+  version: z.literal(1),
+  discoveries: z.array(z.object({ turn: z.number().int(), key: z.string(), title: z.string() })),
+  events: z.array(z.object({
+    id: z.string(), title: z.string(), objective: z.string(), actor: z.string(),
+    turn: z.number().int(), expiresAt: z.number().int(), requires: z.array(z.string()),
+    status: worldStatusSchema, clues: z.array(z.string()),
+    participants: z.array(z.string()).optional(),
+    followUp: z.string().optional(),
+    history: z.array(z.object({ turn: z.number().int(), status: worldStatusSchema, note: z.string() })),
+  })),
+});
+export type DynamicWorldView = z.infer<typeof dynamicWorldSchema>;
+
 export const snapshotSchema = roomSummarySchema.extend({
+  dynamicWorld: dynamicWorldSchema.optional(),
   revision: z.number().int(), serverTime: z.number(), hostId: z.string(), viewerId: z.string(),
   turn: z.number().int(), deadline: z.number().nullable(),
   scene: z.object({ title: z.string(), description: z.string(), hints: z.array(z.string().max(60)).max(3).optional() }),
@@ -165,6 +183,7 @@ export const sharedActionSchema = z.object({
   action: z.string(), outcome: z.enum(['applied', 'partial', 'blocked', 'refuse', 'defer', 'skipped']),
 });
 export const actArchiveSchema = z.object({
+  dynamicWorld: dynamicWorldSchema.optional(),
   act: z.number().int().min(1), scene: z.string(), timeLabel: z.string(), locationName: z.string(),
   publicText: z.string(), role: v3NarrativeViewSchema.shape.role,
   objectives: z.array(z.string()), openQuestions: z.array(z.string()),
@@ -180,6 +199,7 @@ export const truthSchema = z.object({
   endingReason: z.string(), unresolved: z.array(z.string()),
 });
 export const recapSchema = z.object({
+  dynamicWorld: dynamicWorldSchema.optional(),
   roomId: z.string(), scenarioTitle: z.string(), displayTitle: z.string(), scriptId: z.string(),
   ending: outcomeSchema, truth: truthSchema, actions: z.array(z.array(sharedActionSchema)),
   turns: z.array(turnViewSchema), reveals: z.array(clueSchema), epilogue: z.string().optional(),
