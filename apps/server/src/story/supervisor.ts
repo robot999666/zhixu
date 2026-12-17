@@ -1,3 +1,4 @@
+import { record } from './experiment.js';
 import type { AttemptGate } from './model.js';
 import { isWaiting, type DowngradeReason, type EngineInput, type StoryResolution } from './rules.js';
 import { modelAttemptLimit, turnBudget } from './turn-budget.js';
@@ -46,7 +47,9 @@ export class TurnSupervisor {
     if (now >= deadlineAt) route = 'deadline';
     else if (!actions.submitted || (mode === 'llm' && actions.waiting === actions.submitted && !submitted.some(a => a.quest && !a.quest.startsWith("加入支线")))) route = 'idle';
     else if (mode === 'mock') route = 'mock';
-    return { pipeline: this.workflow.pipelineFor(input), route, actions, deadlineAt };
+    const pipeline = this.workflow.pipelineFor(input);
+    record('plan', { pipeline: pipeline.version, route, actions, deadlineAt, state: input.state });
+    return { pipeline, route, actions, deadlineAt };
   }
 
   runLocal(input: EngineInput, plan: TurnPlan, route: Exclude<TurnRoute, 'model'>): StoryResolution {
@@ -56,7 +59,7 @@ export class TurnSupervisor {
       stages: [useLocalRules ? 'settle' : 'fallback'],
       revisions: 0, rejected: [], requests: { referee: 0, narration: 0 },
     };
-    const mainInput = plan.pipeline.version === 'v3' ? mainQuestInput(input) : input;
+    const mainInput = (input.state.v3 || input.state.chapter) ? mainQuestInput(input) : input;
     if (useLocalRules) return { ...plan.pipeline.runMock(mainInput), trace };
     const reason = route === 'deadline' ? 'turn_deadline' : route === 'daily_limit' ? 'attempt_denied' : null;
     const result = plan.pipeline.fallback(mainInput, reason);
@@ -66,8 +69,8 @@ export class TurnSupervisor {
 
   async runModel(input: EngineInput, plan: TurnPlan, reserveAttempt: AttemptGate, now: () => number) {
     input = { ...input, deadlineAt: plan.deadlineAt };
-    const director = plan.pipeline.version === 'v3' ? this.director : undefined;
-    const mainInput = plan.pipeline.version === 'v3' ? mainQuestInput(input) : input;
+    const director = (input.state.v3 || input.state.chapter) ? this.director : undefined;
+    const mainInput = (input.state.v3 || input.state.chapter) ? mainQuestInput(input) : input;
     const requests = { referee: 0, narration: 0 };
     // Only attempts admitted by the SQLite quota count as model requests.
     const gate: AttemptGate = async attempt => {
@@ -107,7 +110,7 @@ export class TurnSupervisor {
       if (questOnly) input.observeStage?.('settle');
       const result = questOnly ? plan.pipeline.runMock(mainInput) : await plan.pipeline.run(mainInput, gate);
       const finalInvestigation = input.actions.some(a => a.quest?.startsWith('调查支线') || a.text?.startsWith('调查支线'));
-      if (director && (!result.ending || finalInvestigation) && (questOnly || result.mode === 'model') && now() < plan.deadlineAt) {
+      if (director && (!result.ending || finalInvestigation) && (questOnly || result.mode === 'model' || finalInvestigation) && now() < plan.deadlineAt) {
         const trace: TurnTrace = result.trace ?? {
           pipeline: plan.pipeline.version, revisions: 0, rejected: [], stages: ['settle'], requests,
         };

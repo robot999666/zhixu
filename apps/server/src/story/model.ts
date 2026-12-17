@@ -147,6 +147,8 @@ function providerEndpoint(baseUrl: string): URL {
   return endpoint;
 }
 
+import { record } from './experiment.js';
+
 async function withinBudget<T>(duration: number, operation: (signal: AbortSignal) => Promise<T>, timedOut: T): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -236,9 +238,11 @@ export function createModelClient(options: ModelResolverOptions) {
       const result = await withinBudget(duration, async (signal) => {
         if ((await onAttempt?.({ phase, number })) === false) return emptyResult(false, 'attempt_denied');
         if (signal.aborted || Date.now() >= attemptDeadline) return timeoutResult;
+        record('request', { name: prompt.name, schema: prompt.schema, phase, number, attemptDeadline });
         const response = await complete(prompt, facts, signal);
         return Date.now() < attemptDeadline ? response : { ...timeoutResult, usage: response.usage };
       }, timeoutResult);
+      record('response', { name: prompt.name, number, ...result });
       if (result.usage) {
         usage = {
           inputTokens: (usage?.inputTokens ?? 0) + result.usage.inputTokens,

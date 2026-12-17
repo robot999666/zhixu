@@ -24,6 +24,7 @@ export interface EngineInput {
   turnNumber: number;
   actions: readonly { roleId: string; text: string | null; confirmed?: boolean; quest?: string }[];
   recentPublicSummaries?: readonly string[];
+  attempts?: { role: string; turn: number; text: string; quest?: string; feedback: string | null }[];
   memoryPublicSummaries?: readonly string[];
   deadlineAt?: number;
   observeStage?: (stage: import('../monitor.js').MonitorStage) => void;

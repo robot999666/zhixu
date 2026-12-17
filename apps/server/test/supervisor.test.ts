@@ -57,7 +57,7 @@ test('仅等候的回合不调模型，正常行动走裁决、审校、修订�
   });
   const queued = [
     entries(0), { violations: [{ dimension: 'fact_consistency', diagnosis: '改查车窗' }] },
-    entries(1), { violations: [] }, { line: '车窗上映出一阵灯光。' },
+    entries(1), { violations: [] }, { line: '车窗上映出一阵灯光。' }, { quest: null },
   ];
   const { app, tick } = buildServer({
     databasePath: ':memory:', accounts, mode: 'llm', automaticTicks: false,
@@ -96,7 +96,7 @@ test('仅等候的回合不调模型，正常行动走裁决、审校、修订�
     });
     await tick();
     assert.equal(snapshotSchema.parse(await request(0, path)).turn, turn + 1);
-    assert.equal(sent.length, turn === 1 ? 0 : 5);
+    assert.equal(sent.length, turn === 1 ? 0 : 6);
   }
   assert.match(sent[2], /改查车窗/u);
   assert(!sent[4].includes(action));

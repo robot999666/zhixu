@@ -1,3 +1,4 @@
+import { record } from './experiment.js';
 import type { EngineInput } from './rules.js';
 import { worldView } from './world.js';
 
@@ -45,6 +46,9 @@ export function retrieveMemory(input: EngineInput, role: string, query: string,
         kind: 'relationship' as const, turn: event.history.at(-1)?.turn ?? event.turn,
         text: '共同调查“' + event.title + '”的角色有 ' + event.participants!.join('、'),
       })),
+    ...(scope === 'public' ? [] : (input.attempts ?? []).filter(a => a.role === role).map(a => ({
+      kind: 'fact' as const, turn: a.turn, text: [a.text, a.quest].filter(Boolean).join(' · ') + ' → ' + (a.feedback ?? '未获得回应'),
+    }))),
     ...(view?.discoveries ?? []).map(fact => ({ kind: 'fact' as const, turn: fact.turn, text: fact.title })),
     ...publicHistory.map((text, i) => ({
       kind: 'public' as const, turn: input.turnNumber - publicHistory.length + i, text,
@@ -66,5 +70,6 @@ export function retrieveMemory(input: EngineInput, role: string, query: string,
     selected.push({ ...item, text });
     remaining -= text.length;
   }
+  record('memory', { role, query, scope, selected });
   return selected;
 }

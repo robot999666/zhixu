@@ -24,7 +24,7 @@ test('房主看板实时读取执行节点，结算后保存统计且不暴露�
     { roleId: roles[0], intent: 'inspect', item: 0, observation: '' },
     { roleId: roles[1], intent: 'unclear', item: -1, observation: '' },
   ] };
-  const replies = [entries, { violations: [] }, { line: '车窗外传来一阵响动。' }];
+  const replies = [entries, { violations: [] }, { line: '车窗外传来一阵响动。' }, { quest: null }];
   let calls = 0;
   const make = () => buildServer({
     accounts, databasePath: file, mode: 'llm', automaticTicks: false,
@@ -94,8 +94,8 @@ test('房主看板实时读取执行节点，结算后保存统计且不暴露�
   await settling;
   const persisted = await request(3, monitorPath);
   assert.equal(persisted.live, null);
-  assert.deepEqual(persisted.turns[0].stages, ['plan', 'adjudicate', 'critique', 'settle', 'narrate']);
-  assert.deepEqual(persisted.turns[0].usage, { inputTokens: 30, outputTokens: 6 });
+  assert.deepEqual(persisted.turns[0].stages, ['plan', 'adjudicate', 'critique', 'settle', 'narrate', 'director']);
+  assert.deepEqual(persisted.turns[0].usage, { inputTokens: 40, outputTokens: 8 });
   assert(!JSON.stringify(persisted).includes(privateAction));
   await server.app.close();
   server = make();
