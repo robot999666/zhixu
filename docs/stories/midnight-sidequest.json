@@ -421,15 +421,9 @@
     ],
     "internal": {
       "supervisor": {
-        "route": "model",
-        "mainActors": [
-          "陆岑"
-        ],
-        "sideQuestActors": [
-          "许棠",
-          "罗舟"
-        ],
-        "note": "将主行动交给裁判，将支线加入和续查交给导演路径"
+        "主线": "陆岑的配电检查交给裁判",
+        "支线加入": "许棠加入 #quest-1，不需要模型裁决",
+        "支线续查": "罗舟的续查交给支线进度判断"
       },
       "adjudicator": {
         "actor": "陆岑",
@@ -437,8 +431,10 @@
         "text": "你逐一检查了备用记录机、门禁主机和保险丝盒。记录机屏幕仍亮着，确认它没有随照明一起断电。门禁日志显示23:42柜门开启，23:47才断电。保险丝盒里没有熔断痕迹，照明闸刀上却沾着一点蓝紫色纤维。这些都可以用来比对。下一步可以检查摄像头是否被遮住。"
       },
       "critic": {
-        "violations": [],
-        "verdict": "通过"
+        "semanticModelCalled": false,
+        "semanticRequests": 0,
+        "deterministicCheck": "通过",
+        "note": "本轮未触发越权、泄密等需要语义模型复核的条件"
       },
       "director": {
         "task": "side_quest_progress",
@@ -469,7 +465,30 @@
       },
       "narrator": {
         "text": "配电间的灯管嗡嗡作响，陆岑站在配电箱前，备用登记机的屏幕泛着淡绿的光。他把门禁日志和屏幕上的记录一条条并排，手指在保险丝盒边缘停了一下，又凑近照明闸刀，看得格外仔细。金属表面有一道不显眼的擦拭痕迹，闸刀开关的位置跟日志里的时间对不上。走廊那头传来交接大厅的脚步声，值班电话在墙上响了一声，又安静了。"
-      }
+      },
+      "calls": [
+        {
+          "number": 1,
+          "stage": "main_adjudicator",
+          "model": "deepseek-chat",
+          "input": "陆岑：核对备用记录机、门禁和保险丝",
+          "output": "accept + 私有技术发现"
+        },
+        {
+          "number": 2,
+          "stage": "side_quest_progress",
+          "model": "deepseek-chat",
+          "input": "罗舟续查借阅台压痕",
+          "output": "complete"
+        },
+        {
+          "number": 3,
+          "stage": "public_narrator",
+          "model": "deepseek-chat",
+          "input": "已通过检查的公开结果",
+          "output": "一段三人在不同地点的公开场景"
+        }
+      ]
     },
     "trace": {
       "revisions": 0,
