@@ -1,7 +1,7 @@
 import { Pressable, numbers } from './Interaction';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Animated, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { privateStorage } from './api';
 import { scriptPalette } from './ui';
@@ -12,28 +12,8 @@ export const tapped = { opacity: 0.84, transform: [{ scale: 0.97 }] };
 export function tick() {
   if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});
 }
-const themes = {
-  'line-two': {
-    ...scriptPalette,
-    canvas: '#0C1B23',
-    panel: '#163440',
-    raised: '#1E424D',
-    border: '#2A4B59',
-    accent: '#91E5EF',
-    gold: '#91E5EF',
-  },
-  reunion: {
-    ...scriptPalette,
-    canvas: '#231A15',
-    panel: '#402D22',
-    raised: '#50382B',
-    border: '#584232',
-    accent: '#F5C18F',
-    gold: '#F5C18F',
-  },
-};
-export function paletteFor(id: string) {
-  return id === 'line-two' ? themes['line-two'] : id === 'reunion' ? themes.reunion : scriptPalette;
+export function paletteFor(_id: string) {
+  return scriptPalette;
 }
 
 export function Motif({ id, small = false }: { id: string; small?: boolean }) {
@@ -51,30 +31,9 @@ export function Motif({ id, small = false }: { id: string; small?: boolean }) {
     >
       <Svg width={small ? 136 : 305} height={small ? 120 : 268} viewBox="0 0 250 220">
         <G stroke={tint} fill="none" strokeWidth={2}>
-          {id === 'line-two' ? (
-            <>
-              <Path d="M0 39H87L162 114H250M25 10H93L166 83H250M45 200L199 46V0M59 209L214 54V0" />
-              {[38, 87, 206].map((x) => (
-                <Circle key={x} cx={x} cy={x > 100 ? 114 : 39} r={6} fill={paletteFor(id).panel} />
-              ))}
-              <Circle cx={161} cy={114} r={32} />
-              <Circle cx={161} cy={114} r={24} />
-              <Path d="M161 96V114L177 121" />
-            </>
-          ) : id === 'reunion' ? (
-            <G rotation={-14} origin="150,94">
-              <Rect x={74} y={34} width={136} height={106} rx={2} />
-              <Rect x={81} y={41} width={122} height={80} />
-              <Path d="M82 109L121 72L149 102L173 82L203 110 M21 154H234V215H21Z M21 154L127 202L234 154M21 215L89 185M234 215L164 185" />
-              <Circle cx={162} cy={60} r={10} />
-            </G>
-          ) : (
-            <>
-              <Path d="M28 195V54H97L115 71H227V195Z M43 54V32H203V71 M57 32V15H185V32 M57 103H170 M57 118H127 M57 133H143" />
-              <Circle cx={182} cy={154} r={28} />
-              <Circle cx={182} cy={154} r={22} />
-            </>
-          )}
+          <Path d="M28 195V54H97L115 71H227V195Z M43 54V32H203V71 M57 32V15H185V32 M57 103H170 M57 118H127 M57 133H143" />
+          <Circle cx={182} cy={154} r={28} />
+          <Circle cx={182} cy={154} r={22} />
         </G>
       </Svg>
     </View>

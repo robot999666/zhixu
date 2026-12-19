@@ -33,8 +33,7 @@ test('先授权再检索，回合泛指可解析，多个候选需要玩家选�
   assert(retrieveMemory(input, actor, '压痕').some(row => row.text.includes('未公开的压痕')));
   assert(!JSON.stringify(retrieveMemory(input, actor, phrase, 'public')).includes('未公开的压痕'));
   assert(retrieveMemory(input, actor, phrase).reduce((len, row) => len + row.text.length, 0) <= 560);
-  // A player who cannot see the private quest keeps their ordinary main action.
-  assert.deepEqual(mainQuestInput(input).actions.map(a => a.text), [null, phrase]);
+  assert(mainQuestInput(input).actions.every(a => a.text === null));
 
   const active = advanceWorld(privateWorld, 2, roles, proposal('q2', '公开调查', 'public'));
   input.state.dynamic = active;
@@ -42,10 +41,8 @@ test('先授权再检索，回合泛指可解析，多个候选需要玩家选�
   assert.deepEqual(resolveQuestRecall(input, actor, phrase)?.titles, ['未公开的压痕', '公开调查']);
   assert.equal(resolveQuestRecall(input, actor, '继续查刚才的“公开调查”')?.id, 'q2');
   assert.match(questReceipts(input, input.state)[0].result.text, /多条调查/u);
-  assert.deepEqual(questReceipts(input, input.state).map(row => row.roleId), [actor]);
+  assert(!questReceipts(input, input.state)[1].result.text.includes('未公开'));
   input.turnNumber = 4;
-  assert.equal(resolveQuestRecall(input, actor, phrase)?.titles.length, 2);
-  input.turnNumber = 5;
   assert.equal(resolveQuestRecall(input, actor, phrase)?.id, 'q2');
 });
 

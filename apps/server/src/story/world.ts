@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import type { DynamicWorldView } from '@night/shared';
 import type { StoryState, StoryResolution } from './rules.js';
-import { endings as chapterEndings } from './chapter-rules.js';
-import { editions, isEdition } from './editions.js';
 import { canonicalTruth, v3ActTitles, v3LocationCopy, v3RoleBrief, v3Scenario, v3FactTitles } from './v3-content.js';
 import { v2Evidence, v2Facts, v2Endings, roleIds } from './v2-content.js';
 
@@ -90,7 +88,7 @@ export function advanceWorld(previous: DynamicWorld, turn: number, roles: string
           (audience !== 'public' && audience.every(r => visible(parent.audience, r))));
       }
       events.push({ id: c.id, title: c.title, objective: c.objective, actor: c.actor,
-        audience, turn, expiresAt: turn + c.ttl + (c.plan ? 1 : 0), requires: c.requires, clues: [],
+        audience, turn, expiresAt: turn + c.ttl, requires: c.requires, clues: [],
         ...(c.plan ? { plan: c.plan, participants: [c.actor] } : {}),
         status: 'proposed', history: [{ turn, status: 'proposed', note: '提出支线' }] });
     } else if (c.op === 'approve' || c.op === 'reject') {
@@ -136,21 +134,15 @@ function freeze<T>(value: T): Readonly<T> {
 
 // Server only. Ending predicates stay in the corresponding rule engines.
 function definition(id: string) {
-  if (isEdition(id)) {
-    const d = editions[id];
-    const endings = Object.fromEntries(Object.entries(chapterEndings).filter(([key]) =>
-      id === 'line-two' ? key.length === 1 : key.length > 1));
-    return { endings, kind: 'chapter' as const, id, title: d.title, truth: d.truth, roles: d.cast, locations: [d.place],
-      evidence: d.clues, acts: d.acts, endingRules: 'chapter-rules/' + id };
-  }
   if (id !== v3Scenario.id) throw new Error('Unknown script');
   return { kind: 'archive' as const, id, title: v3Scenario.title, truth: canonicalTruth, roles: v3RoleBrief,
     locations: v3LocationCopy, evidence: v2Evidence, facts: v2Facts, acts: v3ActTitles,
     endings: Object.fromEntries(Object.entries(v2Endings).filter(([key]) => key !== 'substituted')), endingRules: 'v3-rules/resolveEnding' };
 }
 
-const scripts = new Map([...Object.keys(editions), v3Scenario.id].map(id =>
-  [id, freeze(structuredClone(definition(id)))] as const));
+const scripts = new Map<string, ReturnType<typeof definition>>([
+  [v3Scenario.id, freeze(structuredClone(definition(v3Scenario.id)))],
+]);
 export function fixedWorld(id: string) {
   const script = scripts.get(id);
   if (!script) throw new Error('Unknown script');
@@ -160,8 +152,8 @@ export function fixedWorld(id: string) {
 export function settledState(before: StoryState, result: StoryResolution, turn: number, roles: string[],
   localChanges: WorldCommand[] = []): StoryState {
   const { dynamic: ignored, ...next } = result.state;
-  if (!before.chapter && !before.v3) return next;
-  const script = fixedWorld(before.chapter?.id ?? v3Scenario.id);
+  if (!before.v3) return next;
+  const script = fixedWorld(v3Scenario.id);
   const previous = before.dynamic ?? emptyWorld();
   let dynamic: DynamicWorld;
   try {
@@ -174,14 +166,6 @@ export function settledState(before: StoryState, result: StoryResolution, turn: 
   function remember(role: string, key: string, title: string) {
     if (!dynamic.discoveries.some(d => d.role === role && d.key === key))
       dynamic.discoveries.push({ turn, role, key, title });
-  }
-  if (before.chapter && next.chapter && script.kind === 'chapter') {
-    for (const role of roles) {
-      for (const k of next.chapter.known[role] ?? []) {
-        if (!before.chapter.known[role]?.includes(k) && script.evidence[k])
-          remember(role, String(k), script.evidence[k][1]);
-      }
-    }
   }
   if (before.v3 && next.v3) {
     for (const role of roleIds) {

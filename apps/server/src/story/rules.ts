@@ -16,15 +16,13 @@ export interface StoryState {
   countedContributions: string[];
   v2?: V2State;
   v3?: V3State;
-  chapter?: import('./editions.js').Chapter;
 }
 
 export interface EngineInput {
   state: StoryState;
   turnNumber: number;
-  actions: readonly { roleId: string; text: string | null; confirmed?: boolean; quest?: string }[];
+  actions: readonly { roleId: string; text: string | null; confirmed?: boolean }[];
   recentPublicSummaries?: readonly string[];
-  attempts?: { role: string; turn: number; text: string; quest?: string; feedback: string | null }[];
   memoryPublicSummaries?: readonly string[];
   deadlineAt?: number;
   observeStage?: (stage: import('../monitor.js').MonitorStage) => void;
@@ -53,7 +51,6 @@ type ActionFeedback = {
 };
 
 export interface StoryResolution {
-  evaluatedQuests?: string[];
   worldChanges?: import('./world.js').WorldCommand[];
   trace?: import('./supervisor.js').TurnTrace;
   state: StoryState;

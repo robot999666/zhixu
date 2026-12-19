@@ -1,5 +1,4 @@
 import { turnBudget } from './turn-budget.js';
-import { record } from './experiment.js';
 import { createHarness } from './harness.js';
 import { mergeUsage, type Agent, type CritiqueReport } from './agent.js';
 import type { AttemptGate } from './model.js';
@@ -67,7 +66,6 @@ export function reviewedTurn<T>(version: string, agents: Agents<T>, revisions: n
         if (!judged) return reject('resolver_exception');
         usage = mergeUsage(usage, judged.usage);
         if (Date.now() >= deadlineAt) return reject('turn_deadline');
-        record('judge', judged);
         if (!judged.value) return reject(judged.downgradeReason);
         if (agents.critic) {
           step('critique');
@@ -75,7 +73,6 @@ export function reviewedTurn<T>(version: string, agents: Agents<T>, revisions: n
           if (!review) return reject('resolver_exception');
           usage = mergeUsage(usage, review.usage);
           if (Date.now() >= deadlineAt) return reject('turn_deadline');
-          record('critic', review);
           if (!review.value) return reject(review.downgradeReason);
           if (review.value.violated || review.value.violations.length) {
             feedback = review.value.violations;
@@ -89,13 +86,11 @@ export function reviewedTurn<T>(version: string, agents: Agents<T>, revisions: n
         }
         step('settle');
         const resolution = agents.settle(input, judged.value);
-        record('rules', resolution);
         harness.advance({ type: 'review_passed', endingId: resolution.ending?.id });
         if (!harness.isSettled()) {
-          if (agents.narrator && resolution.mode === 'model' && deadlineAt - Date.now() > 1_000) {
+          if (agents.narrator && resolution.mode === 'model') {
             step('narrate');
-            const narration = await agents.narrator.run({ input: { ...input, deadlineAt: Math.min(deadlineAt - 500, Date.now() + 6_000) }, gate, resolution }).catch(() => null);
-            record('narrator', narration);
+            const narration = await agents.narrator.run({ input, gate, resolution }).catch(() => null);
             if (narration?.value) resolution.publicText = narration.value;
             usage = mergeUsage(usage, narration?.usage);
             resolution.downgradeReason ??= narration ? narration.downgradeReason : 'resolver_exception';

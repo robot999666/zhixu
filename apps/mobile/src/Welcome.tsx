@@ -332,7 +332,7 @@ export function LobbyScreen({ rooms, loading, refreshing, error, busy, onRefresh
               {sheet === 'create' ? <>
                 <View style={styles.fieldGroup}>
                   <Text accessibilityRole="header" style={styles.roomTitle}>创建房间</Text>
-                  <Text style={styles.muted}>由房主确认剧本后开局。可选悬疑推理、都市怪谈或情感悬疑。</Text>
+                  <Text style={styles.muted}>由房主确认《午夜档案室》后开局。</Text>
                 </View>
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>玩家人数</Text>

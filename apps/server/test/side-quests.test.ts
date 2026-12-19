@@ -4,7 +4,7 @@ import { loginResponseSchema, recapSchema, snapshotSchema } from '@night/shared'
 import { buildServer } from '../src/app.js';
 import { hashPassword } from '../src/auth.js';
 import { advanceWorld, emptyWorld, worldView } from '../src/story/world.js';
-import { joinQuestCommands, mainQuestInput, sideInput, questReceipts } from '../src/story/side-quests.js';
+import { joinQuestCommands, mainQuestInput } from '../src/story/side-quests.js';
 import { initialStoryState, type EngineInput } from '../src/story/index.js';
 
 const signedPlan = {
@@ -90,7 +90,7 @@ test('从自由行动生成不同支线，审查后多人参与、完成并开�
   async function request(user: number, path: string, payload?: object, status = 200) {
     const response = await app.inject({
       url: '/api/v1' + path, method: payload ? 'POST' : 'GET', payload,
-      headers: { 'X-Zhixu-Client-Version': '1.4.0', ...(tokens[user] ? { authorization: 'Bearer ' + tokens[user] } : {}) },
+      headers: { 'X-Zhixu-Client-Version': '1.3.0', ...(tokens[user] ? { authorization: 'Bearer ' + tokens[user] } : {}) },
     });
     assert.equal(response.statusCode, status, response.body);
     return response.json();
@@ -106,9 +106,9 @@ test('从自由行动生成不同支线，审查后多人参与、完成并开�
     await request(0, path + '/start', {});
     return path;
   }
-  async function play(path: string, turn: number, primary: string, teammate = '等待', guestQuest?: string) {
+  async function play(path: string, turn: number, primary: string, teammate = '等待') {
     for (const [i, text] of [primary, teammate].entries())
-      await request(i, path + '/action', { turn, requestId: 'questfixture-' + turn + '-' + i, text, ...(i === 1 && guestQuest ? { quest: guestQuest } : {}) });
+      await request(i, path + '/action', { turn, requestId: 'questfixture-' + turn + '-' + i, text });
     await tick();
     return snapshotSchema.parse(await request(0, path));
   }
@@ -129,12 +129,9 @@ test('从自由行动生成不同支线，审查后多人参与、完成并开�
   assert.deepEqual(quest.participants, ['archivist']);
   assert(!JSON.stringify(started.dynamicWorld).includes(signedPlan.followUp));
   assert.equal(snapshotSchema.parse(await request(1, path)).dynamicWorld?.events[0].id, quest.id);
-  const joined = await play(path, 2, '继续调查刚才发现的东西', '我观察窗口的灯光', '加入支线 #' + quest.id);
+  const joined = await play(path, 2, '继续调查刚才发现的东西', '加入支线 #' + quest.id);
   assert.equal(joined.dynamicWorld?.events[0].status, 'active');
   assert.deepEqual(joined.dynamicWorld?.events[0].participants, roles);
-  const guest = snapshotSchema.parse(await request(1, path));
-  assert.equal(guest.history.at(-1)?.ownAction, '我观察窗口的灯光');
-  assert.match(guest.history.at(-1)?.ownResult?.text ?? '', /调查 · /u);
   assert.match(snapshotSchema.parse(await request(1, path)).history.at(-1)?.ownResult?.text ?? '', /已加入调查/u);
   const attempts = requests.length;
   const done = await play(path, 3, '继续调查刚才发现的东西，顺着压痕比对桌面格线',
@@ -156,25 +153,4 @@ test('从自由行动生成不同支线，审查后多人参与、完成并开�
   rejectAll = false;
   const different = await play(other, 2, '我观察桌角叠起的杯垫');
   assert.equal(different.dynamicWorld?.events[0].title, '叠起的杯垫');
-});
-
-test('两回合支线允许下一轮加入、再下一轮完成，主线确认与调查相互隔离', () => {
-  const roles = ['archivist', 'reporter'];
-  const world = advanceWorld(emptyWorld(), 1, roles, [
-    { op: 'propose', id: 'q', title: '灯下印记', objective: '核对格线', actor: roles[0],
-      audience: 'public', ttl: 2, requires: [], plan: signedPlan },
-    { op: 'approve', id: 'q', note: '通过' },
-  ]);
-  const input: EngineInput = { state: { ...initialStoryState(), dynamic: world }, turnNumber: 2,
-    actions: [{ roleId: roles[1], text: '提交原件', confirmed: true, quest: '加入支线 #q' }] };
-  assert.deepEqual(mainQuestInput(input).actions, [{ roleId: roles[1], text: '提交原件', confirmed: true }]);
-  assert.deepEqual(sideInput(input).actions, [{ roleId: roles[1], text: '加入支线 #q' }]);
-  const joined = advanceWorld(world, 2, roles, joinQuestCommands(sideInput(input)));
-  assert.equal(joined.events[0].status, 'active');
-  const action = { ...input, turnNumber: 3, state: { ...input.state, dynamic: joined },
-    actions: [{ roleId: roles[1], text: '调查支线 #q：核对格线' }] };
-  assert.equal(questReceipts(action, action.state, [])[0].result.kind, 'defer');
-  assert.equal(advanceWorld(joined, 3, roles, []).events[0].status, 'expired');
-  assert.equal(advanceWorld(joined, 3, roles, [{ op: 'finish_quest', role: roles[1], id: 'q' }])
-    .events[0].status, 'completed');
 });

@@ -352,7 +352,7 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
         setExportError('');
         void exportRecapPdf(recap).catch((cause) => setExportError(message(cause)));
       }} />} />
-    {recap ? <ImageBackground source={recap.scriptId==='midnight-archive'?archiveScene:undefined} resizeMode="cover" style={[styles.flex,{backgroundColor:recap.scriptId==='reunion'?'#33251e':'#102830'}]}>
+    {recap ? <ImageBackground source={archiveScene} resizeMode="cover" style={[styles.flex,{backgroundColor:'#102830'}]}>
       <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
         colors={['rgba(245,239,227,0.90)', 'rgba(245,239,227,0.96)', 'rgba(245,239,227,0.99)']} locations={[0, 0.5, 1]} />
       <ScrollView key={tab} contentContainerStyle={look.page}
@@ -396,7 +396,7 @@ export function RecapScreen({ roomId, onBack }: { roomId: string; onBack: () => 
         event.ownAction || event.ownFeedback || event.ownResult || event.ownClues.length)
         && <Body muted>这局没有可回顾的个人行动。</Body>}
       {tab === 'truth' && <>
-        <ImageBackground source={recap.scriptId==='midnight-archive'?archiveTruth:undefined} resizeMode="cover" style={[look.truthBanner,{backgroundColor:recap.scriptId==='reunion'?'#885136':'#226674'}]}>
+        <ImageBackground source={archiveTruth} resizeMode="cover" style={[look.truthBanner,{backgroundColor:'#226674'}]}>
           <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
             colors={['rgba(14,21,18,0.62)', 'rgba(14,21,18,0.82)']} />
           <View style={look.truthBannerInner}>

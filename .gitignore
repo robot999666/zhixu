@@ -13,6 +13,7 @@ config/*.json
 /output/
 /compose.yaml
 /tmp/
+/temp/
 /.playwright-cli/
 *.sqlite*
 *.sqlite3*

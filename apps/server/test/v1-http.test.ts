@@ -24,7 +24,7 @@ test('v1 rooms expose script selection, private titles, archives, truth and per-
     const response = await fetch(origin + '/api/v1' + path, {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: {
-        'X-Zhixu-Client-Version': '1.4.0',
+        'X-Zhixu-Client-Version': '1.3.0',
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -47,7 +47,7 @@ test('v1 rooms expose script selection, private titles, archives, truth and per-
   assert.equal(legacy.status, 426);
   assert.equal((await legacy.json() as { code: string }).code, 'CLIENT_UPDATE_REQUIRED');
   const scripts = scriptsResponseSchema.parse((await request('/scripts', one.token)).json);
-  assert.equal(scripts.scripts.length, 3);
+  assert.equal(scripts.scripts.length, 1);
   assert.equal(scripts.scripts[0].title, '午夜档案室');
   assert.equal(scripts.scripts[0].theme.key, 'midnight-archive');
 
@@ -56,6 +56,8 @@ test('v1 rooms expose script selection, private titles, archives, truth and per-
   assert.match(room.displayTitle, /^午夜档案室 · [\u4e00-\u9fff]{2}$/u);
   const subtitle = room.displayTitle.split(' · ')[1];
   await request('/rooms/join', two.token, { code: room.code });
+  const unavailableScript = await request(`/rooms/${room.id}/script`, one.token, { scriptId: 'unknown-script' });
+  assert.equal(unavailableScript.status, 400);
   const unauthorizedScript = await request(`/rooms/${room.id}/script`, two.token, { scriptId: 'midnight-archive' });
   assert.equal(unauthorizedScript.status, 403);
   room = snapshotSchema.parse((await request(`/rooms/${room.id}/script`, one.token, {

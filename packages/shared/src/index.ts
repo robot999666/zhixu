@@ -19,7 +19,6 @@ export const submitActionSchema = z.object({
   requestId: z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/),
   text: z.string().trim().min(1).max(500),
   confirmed: z.boolean().optional(),
-  quest: z.string().trim().max(300).regex(/^(?:加入支线 #[\w-]{1,48}|(?:调查|追查)支线 #[\w-]{1,48}：\S.*)$/su).optional(),
 }).strict();
 export const roomIdSchema = z.object({ roomId: z.string().min(1).max(64) }).strict();
 export const revisionSchema = roomIdSchema.extend({ revision: z.number().int().nonnegative() });

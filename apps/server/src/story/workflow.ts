@@ -10,7 +10,6 @@ export interface TurnPipeline {
 }
 
 export function storyVersion(input: EngineInput): string {
-  if (input.state.chapter) return input.state.chapter.id;
   if (input.state.v3) return 'v3';
   if (input.state.v2) return 'v2';
   return 'v1';

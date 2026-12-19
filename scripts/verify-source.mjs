@@ -15,7 +15,7 @@ const temp = mkdtempSync(join(tempParent, 'zhixu-source-'));
 const password = randomUUID();
 const accountsFile = join(temp, 'test-accounts.json');
 const envFile = join(temp, 'empty.env');
-const roles = { 'midnight-archive': ['archivist', 'reporter'], 'line-two': ['shen', 'lin'], reunion: ['zhou', 'xia'] };
+const roles = { 'midnight-archive': ['archivist', 'reporter'] };
 
 let server;
 let stopped;
@@ -95,8 +95,7 @@ try {
       assert(++turns <= 20);
       const turn = state.turn;
       const guest = await request(1, path);
-      const texts = script.id === 'midnight-archive' ? ['核对封条和登记记录', '去阅览室查旧记录']
-        : [state.scene.hints[0], guest.scene.hints[0]];
+      const texts = ['核对封条和登记记录', '去阅览室查旧记录'];
       await Promise.all(texts.map((text, i) => request(i, path + '/action', { turn, text, requestId: randomUUID() })));
       for (let i = 0; i < 80; i++) {
         state = await request(0, path);

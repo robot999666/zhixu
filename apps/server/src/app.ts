@@ -19,7 +19,7 @@ import type { Agent, CritiqueReport } from './story/index.js';
 import { scriptCatalog } from './story/catalog.js';
 
 const maxConcurrentResolutions = 2;
-const clientVersion = '1.4.0';
+const clientVersion = '1.3.0';
 
 interface ServerOptions {
   modelOptions?: import('./story/model.js').ModelResolverOptions;
@@ -406,8 +406,8 @@ export function buildServer(options: ServerOptions) {
     api.post('/rooms/:id/action', async (request) => {
       const { account } = authenticated(request);
       const roomId = requestRoomId(request);
-      const { turn, requestId, text, confirmed, quest } = parse(submitActionSchema, request.body);
-      if (store.submit(roomId, account.id, turn, requestId, text, now(), resolveMs, confirmed, quest)) {
+      const { turn, requestId, text, confirmed } = parse(submitActionSchema, request.body);
+      if (store.submit(roomId, account.id, turn, requestId, text, now(), resolveMs, confirmed)) {
         notify(roomId);
         if (options.automaticTicks !== false) kick();
       }
@@ -437,7 +437,7 @@ export function buildServer(options: ServerOptions) {
     api.get('/rooms/:id/acts/:act', async (request) => {
       const roomId = requestRoomId(request);
       const act = Number((request.params as { act?: string }).act);
-      if (!Number.isInteger(act) || act < 1 || act > (store.isNewRoom(roomId)?16:6)) throw new GameError(400, 'ACT_INVALID', '幕数无效。');
+      if (!Number.isInteger(act) || act < 1 || act > 6) throw new GameError(400, 'ACT_INVALID', '幕数无效。');
       const value = store.acts(roomId, authenticated(request).account.id).find((entry) => entry.act === act);
       if (!value) throw new GameError(404, 'ACT_NOT_FOUND', '这一幕还没有留下记录。');
       return value;

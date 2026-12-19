@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { snapshotSchema, actArchiveSchema, recapSchema } from '@night/shared';
 import { GameStore } from '../src/store.js';
-import { parts } from '../src/story/editions.js';
 import { buildWorkflow } from '../src/story/index.js';
 import { advanceWorld, emptyWorld, fixedWorld, InvalidWorldChange, worldView } from '../src/story/world.js';
 
@@ -20,9 +19,9 @@ const progress = { op: 'progress', id: 'ticket', note: '看清了字迹', clue: 
 const active = () => advanceWorld(emptyWorld(), 1, roles, [proposal(), approve]);
 
 test('固定层只读，动态命令不得修改证据、角色、真相或结局', () => {
-  for (const id of ['midnight-archive', 'line-two', 'reunion']) {
+  for (const id of ['midnight-archive']) {
     const script = fixedWorld(id);
-    assert.equal(Object.keys(script.endings).length, id === 'line-two' ? 5 : id === 'reunion' ? 8 : 6);
+    assert.equal(Object.keys(script.endings).length, 6);
     assert(Object.isFrozen(script) && Object.isFrozen(script.roles) && Object.isFrozen(script.evidence));
     assert.throws(() => Object.assign(script, { truth: '篡改' }));
   }
@@ -72,13 +71,16 @@ test('旧库续玩、事务回滚、重复结算、重启、分房和逐幕隐�
   const file = join(dir, 'game.db');
   let db = new GameStore(file);
   t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
-  const players = parts('line-two', 2).map(({ id, name }) => ({ id, name }));
+  const players = [
+    { id: 'archivist', name: '档案员' },
+    { id: 'reporter', name: '记者' },
+  ];
   const [host, guest] = players.map(p => p.id);
   function create(prefix = '') {
     const users = players.map(p => ({ ...p, id: prefix + p.id }));
     const owner = users[0].id;
     const room = db.createRoom(users[0], 2, 1, 3);
-    db.selectScript(room, owner, 'line-two', 2);
+    db.selectScript(room, owner, 'midnight-archive', 2);
     db.join(db.snapshot(room, owner, 3).code, users[1], 4);
     for (const [j,p] of users.entries()) db.selectRole(room, p.id, players[j].id, 5);
     db.start(room, owner, 10, 1000);
@@ -95,7 +97,7 @@ test('旧库续玩、事务回滚、重复结算、重启、分房和逐幕隐�
   for (let turn = 1; turn <= 16 && view().phase !== 'ENDED'; turn++) {
     for (const [j,p] of players.entries())
       db.submit(room, p.id, turn, 'request-' + turn + '-' + j,
-        turn === 1 ? '观察车窗' : view(p.id).scene.hints![0], 20, 500);
+        '核对封条和登记记录', 20, 500);
     const pending = db.pending()[0];
     const input = db.engineInput(pending)!;
     const result = workflow.pipelineFor(input).runMock(input);
@@ -137,30 +139,4 @@ test('公开事件可共享，三条并行时旧事件按时结束，不向玩�
   assert.equal('audience' in view.events[0], false);
   view.events[0].clues.push('修改副本');
   assert.deepEqual(w.events[0].clues, []);
-});
-
-test('附加表可重复创建，保留 v1.3 数据库版本和房间，未知版本仍拒绝打开', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'extension-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const file = join(dir, 'room.db');
-  const db = new GameStore(file);
-  const id = db.createRoom({ id: 'owner', name: '房主' }, 2, 1, 3);
-  db.close();
-  const sql = new Database(file);
-  try {
-    assert.equal(sql.pragma('user_version', { simple: true }), 6);
-    sql.exec('DROP TABLE quest_actions; DROP TABLE turn_monitor');
-    for (const version of [6, 7, 6]) {
-      sql.pragma('user_version = ' + version);
-      const reopened = new GameStore(file);
-      try {
-        assert.equal(reopened.snapshot(id, 'owner', 2).id, id);
-        assert.equal(sql.pragma('user_version', { simple: true }), 6);
-        assert.deepEqual(sql.pragma('foreign_key_check'), []);
-        assert.equal(sql.pragma('quick_check', { simple: true }), 'ok');
-      } finally { reopened.close(); }
-    }
-    sql.pragma('user_version = 8');
-    assert.throws(() => new GameStore(file), /Unsupported database schema/);
-  } finally { sql.close(); }
 });

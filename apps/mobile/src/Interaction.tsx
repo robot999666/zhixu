@@ -61,8 +61,6 @@ const phrases: Record<string, string[]> = {
   scripts: ['正在翻开剧本目录…', '正在整理角色卡…', '哪一个故事会先开场？'],
   room: ['正在同步房间…', '正在核对同伴的席位…', '正在接续你们的故事…'],
   recap: ['正在整理对局档案…', '把每个人的行动按时间排好…', '正在装订这一局的故事…'],
-  'line-two': ['列车驶入隧道，广播里响起电流声…', '车窗上的倒影慢了半拍…', '下一站的灯亮了起来…'],
-  reunion: ['有人把杯子轻轻放回桌上…', '正在核对各自记得的那一晚…', '走廊里的脚步声近了…'],
   'midnight-archive': ['正在核对借阅凭条…', '灯下的纸页沙沙作响…', '正在整理各人的证词…'],
 };
 export function Thread({ color, stage, compact = false }: { color: string; stage?: string; compact?: boolean }) {
@@ -95,12 +93,7 @@ export function Thread({ color, stage, compact = false }: { color: string; stage
       clearInterval(timer);
     };
   }, [phase, stage]);
-  const mark =
-    stage === 'line-two'
-      ? 'M1 10H14L20 3L29 17L35 10H49'
-      : stage === 'reunion'
-        ? 'M2 4H48V17H2ZM2 4L25 14L48 4'
-        : 'M1 10H15L25 2L35 10L25 18L15 10H49';
+  const mark = 'M1 10H15L25 2L35 10L25 18L15 10H49';
   return (
     <View
       style={{

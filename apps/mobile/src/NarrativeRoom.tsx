@@ -1,6 +1,6 @@
 import { Pressable, Thread, numbers, vibrate } from './Interaction';
 import { LockKeyhole, UserRound } from 'lucide-react-native';
-import { amber, Motif, paletteFor, tapped, tick, Tour } from './StoryDesign';
+import { amber, paletteFor, tapped, tick, Tour } from './StoryDesign';
 import { useEffect, useRef, useState } from 'react';
 import {
    Alert, Animated, ImageBackground, Keyboard, KeyboardAvoidingView, Platform,  ScrollView, StyleSheet, Text, TextInput,
@@ -170,18 +170,11 @@ export function NarrativeRoom({
   const awaiting = room.players.filter(({ submitted }) => !submitted);
   const latest = room.history.at(-1);
   const earlier = room.history.slice(0, -1);
-  const [extra, setExtra] = useState<{ turn: number; id: string; verb: '加入' | '调查' | '追查'; detail: string }>();
-  const attached = extra?.turn === room.turn ? extra : undefined;
-  const quest = attached && (attached.verb + '支线 #' + attached.id +
-    (attached.verb === '加入' ? '' : '：' + attached.detail.trim()));
   const [showEarlier, setShowEarlier] = useState(false);
   const narrative = room.v3;
-  const train = room.scriptId === 'line-two';
-  const stops = ['● ━━ ○ ━━ ○','○ ━━ ● ━━ ○','○ ━━ ○ ━━ ●'][(room.turn-1)%3];
   useEffect(() => {
     if (room.turn > 1) feed.current?.scrollTo({y:0,animated:false});
   }, [room.turn]);
-  const chapter = train || room.scriptId === 'reunion';
   const palette = paletteFor(room.scriptId);
   const accent = palette.accent;
   const [secretOpen, setSecretOpen] = useState(false);
@@ -221,7 +214,7 @@ export function NarrativeRoom({
       const requestId = draft.turn===room.turn && draft.requestId ? draft.requestId : randomUUID();
       update(text, requestId);
       await auth.request('/rooms/' + room.id + '/action', actionResponseSchema, {
-        turn: room.turn, requestId, text, confirmed, quest,
+        turn: room.turn, requestId, text, confirmed,
       });
       return { requestId, text };
     },
@@ -249,22 +242,16 @@ export function NarrativeRoom({
   function submitAction() {
     const text = draft.text.trim();
     if (!text || !canWrite || locked.current || sendAction.isPending) return;
-    if (attached && attached.verb !== '加入' && !attached.detail.trim()) {
-      const notice = '请填写调查行动，或取消附带调查后再提交。';
-      if (Platform.OS === 'web') window.alert(notice);
-      else Alert.alert('调查尚未填写', notice);
-      return;
-    }
     const send = (confirmed?: boolean) => {
       locked.current = true;
       void sendAction.mutateAsync({ text, confirmed }).then(() => clear()).catch(() => undefined)
         .finally(() => { locked.current = false; });
     };
-    if (chapter ? !/刷票|离场|坦白|承认|拨动|公开/.test(text) : !archiveNeedsConfirmation(text)) {
+    if (!archiveNeedsConfirmation(text)) {
       send();
       return;
     }
-    const operation = chapter ? null : archiveOperation(text);
+    const operation = archiveOperation(text);
     const warning = operation === 'police' ? '报警会提前结束本局。确定报警吗？'
       : operation === 'submit' ? '原件提交后不能取回。确定提交给窗口吗？'
       : operation === 'destroy' ? '销毁原件后无法恢复。确定销毁吗？'
@@ -321,7 +308,7 @@ export function NarrativeRoom({
           </View>
         </View>
         {!compact && <View style={n.sceneLine}>
-          <Text style={[n.sceneKicker, chapter && {color:accent}]}>第 {narrative?.act ?? room.turn} 幕 · {time}</Text>
+          <Text style={n.sceneKicker}>第 {narrative?.act ?? room.turn} 幕 · {time}</Text>
           <Text numberOfLines={1} style={n.scenePlace}>{place}</Text>
         </View>}
         {!compact && !!narrative && !ended && <Pressable accessibilityRole="button" accessibilityState={{expanded:secretOpen}}
@@ -336,17 +323,14 @@ export function NarrativeRoom({
         </Pressable>}
       </View>
 
-      <ImageBackground source={chapter ? undefined : archiveScene} resizeMode="cover" style={styles.flex} imageStyle={n.feedBackdropImage}>
+      <ImageBackground source={archiveScene} resizeMode="cover" style={styles.flex} imageStyle={n.feedBackdropImage}>
         <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill}
-          colors={train ? [(narrative?.act??1)>2?'#15333C':'#214651','#102830','#081319'] : chapter ? ['#563926','#302016','#1C1511'] : ['rgba(14,21,18,0.80)', 'rgba(14,21,18,0.93)', 'rgba(14,21,18,0.98)']} locations={[0, 0.55, 1]} />
-        {chapter && <><Motif id={room.scriptId}/>
-          <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill} colors={[palette.canvas+'1C',palette.canvas+'77',palette.canvas+'00']} locations={[0,0.45,1]}/>
-        </>}
+          colors={['rgba(14,21,18,0.80)', 'rgba(14,21,18,0.93)', 'rgba(14,21,18,0.98)']} locations={[0, 0.55, 1]} />
         <ScrollView ref={feed} contentContainerStyle={n.feed} keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag">
           <Banner message={error} retry={retry} />
           {!room.history.length && <View style={n.opening}>
-            {!chapter && <Text style={n.openingTitle}>{room.scene.title}</Text>}
+            <Text style={n.openingTitle}>{room.scene.title}</Text>
             {room.scene.description.split(/\n{2,}/u).map((paragraph, index) =>
               <Text key={index} selectable style={n.openingText}>{paragraph}</Text>)}
           </View>}
@@ -368,11 +352,9 @@ export function NarrativeRoom({
             const label = active ? (joined ? '填写调查行动' : '加入调查')
               : event.followUp ? '追查新方向' : undefined;
             function prepareAction() {
-              tick();
-              setExtra(attached?.id === event.id ? undefined : {
-                turn: room.turn, id: event.id, verb: !active ? '追查' : joined ? '调查' : '加入',
-                detail: active ? '' : event.followUp ?? '',
-              });
+              if (!active) update('追查支线 #' + event.id + '：' + event.followUp);
+              else if (joined) update('调查支线 #' + event.id + '：');
+              else update('加入支线 #' + event.id);
             }
             const status = active ? '调查中 · ' + event.participants!.length + ' 人参与 · 第 ' +
               (event.expiresAt - 1) + ' 回合结束'
@@ -383,26 +365,13 @@ export function NarrativeRoom({
               <Text style={n.openingText}>{event.objective}</Text>
               {event.clues.map(clue => <Text key={clue} style={n.openingText}>辅助线索 · {clue}</Text>)}
               {!!event.followUp && <Text style={n.openingText}>后续调查 · {event.followUp}</Text>}
-              {canWrite && attached?.id === event.id && <>
-                <Meta color={accent}>随本轮行动一起提交，不占用主行动</Meta>
-                {attached.verb !== '加入' && <TextInput accessibilityLabel="附带调查行动"
-                  value={attached.detail} maxLength={220} placeholder="我打算怎样调查……"
-                  onChangeText={detail => setExtra({ ...attached, detail })}
-                  placeholderTextColor={palette.muted} selectionColor={accent}
-                  style={[n.input, { backgroundColor: palette.raised, borderRadius: 12, paddingHorizontal: 12 }]} />}
-              </>}
-              {canWrite && label && <Pressable accessibilityRole="button" accessibilityState={{ selected: attached?.id === event.id }}
-                onPress={prepareAction} style={({ pressed }) => [n.earlierToggle, pressed && tapped]}>
-                <Text style={n.earlierLabel}>{attached?.id === event.id ? '取消附带调查' : label}</Text>
+              {canWrite && label && <Pressable accessibilityRole="button"
+                onPress={prepareAction} style={n.earlierToggle}>
+                <Text style={n.earlierLabel}>{label}</Text>
               </Pressable>}
             </View>;
           })}
 
-          {chapter && narrative && !room.outcome && <View style={{gap:9,paddingVertical:14}}>
-            <Text style={{...numbers,color:accent,fontSize:16,fontWeight:'700'}}>{train?stops+'   ':'✉   '}{room.scene.title}</Text>
-            {narrative.objectives.map(x=><Text key={x} style={{...numbers,color:colors.text,fontSize:15,lineHeight:24}}>{x}</Text>)}
-            <Text style={{color:colors.muted,lineHeight:21}}>{narrative.openQuestions[0]}</Text>
-          </View>}
           {canWrite && <View style={{gap:7}}>
             <Meta color={accent}>轻触填入，也可以自己写</Meta>
             {suggestions.map(x=><Pressable accessibilityRole="button" key={x} onPress={()=>{tick();update(x);}}
@@ -410,7 +379,7 @@ export function NarrativeRoom({
               <Text style={{...numbers,color:accent,fontSize:15,lineHeight:22,flex:1}}>{x}</Text><ArrowUp size={15} color={accent} style={{transform:[{rotate:'45deg'}]}}/>
             </Pressable>)}
           </View>}
-          {submitted && !ended && (chapter || !latest?.ownAction) && <View style={n.waitingNote}>
+          {submitted && !ended && !latest?.ownAction && <View style={n.waitingNote}>
             <Text style={n.waitingKicker}>你已经写下了</Text>
             <Text style={n.waitingText}>{submitted}</Text>
             <Text style={n.waitingMeta}>{resolving ? '现在轮到现场回应。' : `还有 ${awaiting.length} 位玩家在写。`}</Text>
@@ -447,7 +416,7 @@ export function NarrativeRoom({
                 style={[n.input,{position:'absolute',opacity:0,width:'100%'}]}
                 onLayout={({nativeEvent})=>resize(nativeEvent.layout.height)}>{draft.text+'\u200b'}</Text>
               <Animated.View style={{height:inputHeight,maxHeight:short?68:112}}><TextInput value={draft.text} onChangeText={update} multiline maxLength={500} editable={canWrite}
-                placeholder={attached ? '写下主行动 · 已附调查' : '我想……'} placeholderTextColor={palette.muted} selectionColor={accent}
+                placeholder="我想……" placeholderTextColor={palette.muted} selectionColor={accent}
                 style={[n.input,{height:'100%',maxHeight:short?68:112}]} accessibilityLabel="写下本轮行动"
                 onFocus={() => {setSecretOpen(false);setTimeout(() => feed.current?.scrollToEnd({ animated: true }), 120);}} /></Animated.View>
             </View>
@@ -524,7 +493,7 @@ export function NarrativeRoom({
           <View style={n.rule} />
           <Meta color={colors.gold}>你想守住的事</Meta><Body>{narrative?.role.goal ?? room.roleBrief?.goal}</Body>
           {!!narrative?.role.secret && <><View style={n.rule} /><Meta color={colors.gold}>只有你知道</Meta><Body>{narrative.role.secret}</Body></>}
-          {!!narrative?.role.specialty && <><View style={n.rule} /><Meta color={colors.gold}>{chapter?'你的身份':'你擅长'}</Meta><Body>{narrative.role.specialty}</Body></>}
+          {!!narrative?.role.specialty && <><View style={n.rule} /><Meta color={colors.gold}>你擅长</Meta><Body>{narrative.role.specialty}</Body></>}
           {!!decisionLabel && <><View style={n.rule} /><Meta color={colors.gold}>你现在的决定</Meta><Body>{decisionLabel}</Body></>}
         </Surface>
         <SectionTitle>剧情背景</SectionTitle>

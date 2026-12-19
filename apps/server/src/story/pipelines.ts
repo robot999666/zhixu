@@ -1,4 +1,3 @@
-import { chapterPipeline } from './chapter-pipeline.js';
 import { Workflow } from './workflow.js';
 import { createV1Pipeline } from './pipeline-v1.js';
 import { createV2Pipeline } from './pipeline-v2.js';
@@ -24,8 +23,6 @@ export interface PipelineDeps {
 export function buildWorkflow(deps: PipelineDeps): Workflow {
   const model = deps.modelOptions;
   return new Workflow()
-    .register(chapterPipeline('line-two',deps.modelOptions))
-    .register(chapterPipeline('reunion',deps.modelOptions))
     .register(createV1Pipeline(deps.resolveModel))
     .register(createV2Pipeline(deps.interpretV2, deps.narrateV2))
     .register(createV3ReviewPipeline(

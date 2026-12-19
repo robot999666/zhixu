@@ -1,4 +1,3 @@
-import { record } from './experiment.js';
 import { archiveHesitation, archiveNeedsConfirmation, archiveOperation } from '@night/shared';
 import type { EngineInput } from './rules.js';
 import { v2Evidence, type RoleId } from './v2-content.js';
@@ -72,6 +71,5 @@ export function guardArchiveRulings(world: V2State, input: EngineInput, entries:
       kind: 'blocked', text: '多人同时领取同一份材料，本次行动暂停，材料留在原处。请协商由一人领取。',
     });
   }
-  record('conflicts', { claims: [...claims].map(([id, roles]) => [id, [...roles]]), guards: [...guards] });
   return guards;
 }

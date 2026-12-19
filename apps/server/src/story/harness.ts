@@ -1,4 +1,3 @@
-import { record } from './experiment.js';
 import type { StoryState } from './rules.js';
 
 export type TurnPhase = 'collecting' | 'resolving' | 'reviewing' | 'narrating' | 'settled';
@@ -41,7 +40,6 @@ export function createHarness(): StoryHarness {
       const next = transitions[phase][event.type];
       if (!next) throw new Error(`Invalid turn transition: ${phase} / ${event.type}`);
       if (event.type === 'review_passed' || event.type === 'review_exhausted') endingId = event.endingId;
-      record('harness', { from: phase, event, to: endingId ? 'settled' : next });
       phase = endingId ? 'settled' : next;
       return this;
     },
