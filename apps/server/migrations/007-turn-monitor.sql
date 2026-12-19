@@ -1,4 +1,4 @@
-CREATE TABLE turn_monitor (
+CREATE TABLE IF NOT EXISTS turn_monitor (
   room_id TEXT NOT NULL,
   turn INTEGER NOT NULL,
   summary TEXT NOT NULL,

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -17,6 +17,29 @@ const proposal = (id = 'ticket', actor = 'alice') => ({
 const approve = { op: 'approve', id: 'ticket', note: '内部审核记录' } as const;
 const progress = { op: 'progress', id: 'ticket', note: '看清了字迹', clue: '靠窗' } as const;
 const active = () => advanceWorld(emptyWorld(), 1, roles, [proposal(), approve]);
+
+test('已有阶段 8 看板表的数据库可以升级到单剧本版本', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'monitor-upgrade-'));
+  const file = join(dir, 'game.db');
+  const db = new Database(file);
+  t.after(() => { if (db.open) db.close(); rmSync(dir, { recursive: true, force: true }); });
+  db.pragma('foreign_keys = ON');
+  for (const name of [
+    '001-initial.sql', '002-action-feedback.sql', '003-v2-action-results.sql',
+    '004-room-comments.sql', '005-v1-records.sql', '006-turn-budget.sql',
+  ]) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+  db.exec(`CREATE TABLE turn_monitor (
+    room_id TEXT NOT NULL, turn INTEGER NOT NULL, summary TEXT NOT NULL,
+    PRIMARY KEY (room_id, turn),
+    FOREIGN KEY (room_id, turn) REFERENCES turns(room_id, turn) ON DELETE CASCADE
+  )`);
+
+  const store = new GameStore(file);
+  store.close();
+  assert.equal(db.pragma('user_version', { simple: true }), 7);
+  assert.equal(db.prepare("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='turn_monitor'")
+    .pluck().get(), 1);
+});
 
 test('固定层只读，动态命令不得修改证据、角色、真相或结局', () => {
   for (const id of ['midnight-archive']) {
