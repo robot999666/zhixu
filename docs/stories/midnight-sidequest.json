@@ -400,5 +400,99 @@
       "inputTokens": 4100,
       "outputTokens": 388
     }
+  },
+  "selectedScene": {
+    "number": 2,
+    "title": "借阅台压痕",
+    "subtitle": "一次行动，六个内部步骤",
+    "actions": [
+      {
+        "actor": "许棠",
+        "text": "加入支线 #quest-1"
+      },
+      {
+        "actor": "罗舟",
+        "text": "我继续调查刚才发现的纸面痕迹：将方格纸覆盖登记页边缘，铅笔轻扫侧光，描出并誊写残留的格线和数字，保留原纸不动。，再把复验结果写在拓纸背面。"
+      },
+      {
+        "actor": "陆岑",
+        "text": "我在配电间核对备用记录机、门禁和保险丝，记下柜门开启和停电的先后。"
+      }
+    ],
+    "internal": {
+      "supervisor": {
+        "route": "model",
+        "mainActors": [
+          "陆岑"
+        ],
+        "sideQuestActors": [
+          "许棠",
+          "罗舟"
+        ],
+        "note": "将主行动交给裁判，将支线加入和续查交给导演路径"
+      },
+      "adjudicator": {
+        "actor": "陆岑",
+        "kind": "accept",
+        "text": "你逐一检查了备用记录机、门禁主机和保险丝盒。记录机屏幕仍亮着，确认它没有随照明一起断电。门禁日志显示23:42柜门开启，23:47才断电。保险丝盒里没有熔断痕迹，照明闸刀上却沾着一点蓝紫色纤维。这些都可以用来比对。下一步可以检查摄像头是否被遮住。"
+      },
+      "critic": {
+        "violations": [],
+        "verdict": "通过"
+      },
+      "director": {
+        "task": "side_quest_progress",
+        "status": "complete",
+        "questId": "quest-1"
+      },
+      "rules": {
+        "commands": [
+          {
+            "op": "finish_quest",
+            "id": "quest-1",
+            "role": "reporter"
+          }
+        ],
+        "event": {
+          "id": "quest-1",
+          "title": "借阅台压痕",
+          "status": "completed",
+          "participants": [
+            "reporter",
+            "archivist"
+          ],
+          "clues": [
+            "压痕中可见几处深浅不一的格线与零星数字，较新的一层与旧痕交错，显示登记页曾被翻动或垫写过。"
+          ],
+          "followUp": "对照借阅台登记记录，查这些数字对应的借阅日期与页次。"
+        }
+      },
+      "narrator": {
+        "text": "配电间的灯管嗡嗡作响，陆岑站在配电箱前，备用登记机的屏幕泛着淡绿的光。他把门禁日志和屏幕上的记录一条条并排，手指在保险丝盒边缘停了一下，又凑近照明闸刀，看得格外仔细。金属表面有一道不显眼的擦拭痕迹，闸刀开关的位置跟日志里的时间对不上。走廊那头传来交接大厅的脚步声，值班电话在墙上响了一声，又安静了。"
+      }
+    },
+    "trace": {
+      "revisions": 0,
+      "rejected": [],
+      "stages": [
+        "adjudicate",
+        "critique",
+        "settle",
+        "narrate",
+        "director",
+        "quest_rules"
+      ],
+      "pipeline": "v3",
+      "requests": {
+        "referee": 2,
+        "narration": 1
+      },
+      "route": "model",
+      "actions": {
+        "submitted": 3,
+        "waiting": 0,
+        "confirmed": 0
+      }
+    }
   }
 }

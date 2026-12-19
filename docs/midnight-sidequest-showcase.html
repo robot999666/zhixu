@@ -3,88 +3,95 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:">
-  <title>织叙 · 午夜档案室｜动态支线展示局</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
+  <title>织叙 · 一幕看懂内部 Agent</title>
   <style>
-    :root{color-scheme:dark;--bg:#08151d;--bg2:#0d202a;--panel:#102934;--line:#8fb2bd34;--ink:#f4f0e6;--muted:#a7bac0;--gold:#f1cb8a;--teal:#8bddd0;--rust:#f0a47e;--serif:"STSong","Songti SC","Noto Serif CJK SC","SimSun",serif}
-    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(circle at 78% 12%,#17424c8c,transparent 34%),linear-gradient(155deg,#07131b,#0b1d27 52%,#07131b);color:var(--ink);font:15px/1.7 "Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif}
-    button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
-    .top{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:68px;padding:0 clamp(18px,4vw,64px);background:#08151deb;border-bottom:1px solid var(--line);backdrop-filter:blur(14px)}
-    .brand{display:flex;align-items:center;gap:11px;font:700 24px/1 var(--serif);color:var(--gold);letter-spacing:.12em}.brand svg{width:28px;height:28px}.brand small{font:500 11px/1.2 sans-serif;color:var(--muted);letter-spacing:.08em;padding-left:11px;border-left:1px solid var(--line)}
-    nav{display:flex;gap:8px;overflow:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}.nav-btn{white-space:nowrap;padding:9px 12px;border-radius:999px;color:var(--muted)}.nav-btn:hover{color:var(--gold)}.nav-btn.on{background:#f1cb8a18;color:var(--gold)}
-    main{min-height:calc(100vh - 68px)}.hero{min-height:calc(100vh - 68px);display:grid;grid-template-columns:minmax(0,1.12fr) minmax(300px,.88fr);align-items:center;gap:42px;padding:clamp(44px,7vw,110px) clamp(24px,7vw,120px);position:relative;overflow:hidden}
-    .hero:after{content:"";position:absolute;right:-9vw;top:8%;width:55vw;height:55vw;border:1px solid #8bddd032;border-radius:50%;box-shadow:0 0 0 80px #8bddd008,0 0 0 160px #8bddd006;pointer-events:none}
-    .eyebrow{display:flex;align-items:center;gap:13px;color:var(--gold);letter-spacing:.15em;font-size:13px}.eyebrow:before{content:"";width:38px;height:1px;background:currentColor}.hero h1{font:700 clamp(52px,6.2vw,108px)/1.12 var(--serif);margin:18px 0 12px;letter-spacing:.04em}.hero .sub{font:400 clamp(20px,2vw,34px)/1.5 var(--serif);color:#d6e1e3;max-width:13em}.hero p{color:var(--muted);max-width:40em;margin:22px 0 0;font-size:16px}.hero-actions{display:flex;gap:14px;margin-top:34px}.primary,.ghost{padding:13px 21px;border-radius:9px}.primary{background:var(--gold);color:#14232b;font-weight:700}.ghost{border:1px solid var(--line);color:#d3dfe1}.ghost:hover,.primary:hover{filter:brightness(1.08)}
-    .metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:15px}.metric{background:#0c242ebc;border:1px solid var(--line);border-radius:16px;padding:22px}.metric b{display:block;color:var(--gold);font:700 38px/1 Georgia,serif}.metric span{display:block;color:var(--muted);margin-top:8px}.metric.wide{grid-column:1/-1}.metric.wide b{font-size:27px;color:var(--teal)}
-    .story{display:grid;grid-template-columns:230px minmax(0,1fr);gap:0;min-height:calc(100vh - 68px)}aside{position:sticky;top:68px;align-self:start;height:calc(100vh - 68px);padding:30px 20px;border-right:1px solid var(--line);overflow:auto}aside h2{font:500 12px/1 sans-serif;color:var(--muted);letter-spacing:.16em;margin:0 10px 16px}.chapter{display:block;width:100%;text-align:left;padding:12px 13px;border-radius:10px;margin:4px 0;color:#bccace}.chapter small{display:block;color:#6f919c;font-size:11px;margin-bottom:2px}.chapter.active{background:#f1cb8a14;color:var(--gold)}.chapter:hover{background:#ffffff0a}
-    .stage{padding:clamp(30px,5vw,72px);max-width:1220px;width:100%}.stage-head{display:flex;justify-content:space-between;align-items:end;gap:24px;border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:30px}.stage-head h2{font:700 clamp(34px,4vw,62px)/1.2 var(--serif);margin:6px 0 0}.kicker{color:var(--teal);letter-spacing:.13em;font-size:12px}.time{font:italic 20px Georgia,serif;color:var(--gold)}
-    .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,.38fr);gap:24px}.card{border:1px solid var(--line);background:#0b222bd0;border-radius:15px;padding:22px}.card h3{margin:0 0 15px;color:var(--gold);font:600 20px/1.3 var(--serif)}.actions{display:grid;gap:12px}.action{padding:15px 17px;border-left:2px solid var(--teal);background:#8bddd00b;border-radius:0 10px 10px 0}.action b{display:block;color:var(--teal);font-size:12px;letter-spacing:.08em;margin-bottom:5px}.narrative{font:18px/2 var(--serif);color:#e5eceb}.narrative p{margin:0 0 18px}.narrative p:last-child{margin:0}
-    .chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:16px}.chip{font-size:11px;padding:5px 9px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}.chip.good{color:var(--teal);border-color:#8bddd066}.chip.warn{color:var(--rust);border-color:#f0a47e66}
-    .quest{position:relative;margin:18px 0;padding:20px 20px 20px 26px;border:1px solid #f1cb8a48;border-radius:14px;background:linear-gradient(110deg,#f1cb8a12,transparent 70%)}.quest:before{content:"";position:absolute;left:-5px;top:22px;width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 18px var(--gold)}.quest h3{font:600 21px/1.4 var(--serif);margin:0 0 7px}.quest p{margin:6px 0;color:#d4dfe1}.quest .clue{color:var(--teal);font-size:14px}.quest .follow{color:var(--gold);font-size:14px}
-    .review{padding:26px;border-radius:16px;border:1px solid #f0a47e66;background:linear-gradient(120deg,#f0a47e13,#0b222b)}.flow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}.flow span{padding:8px 12px;border-radius:999px;background:#ffffff08;border:1px solid var(--line)}.reject{color:var(--rust);font-weight:700}
-    .ending{max-width:900px;margin:0 auto}.ending-title{font:700 clamp(42px,5vw,78px)/1.2 var(--serif);color:var(--gold);margin:12px 0 26px}.ending-text{font:21px/2.08 var(--serif);color:#edf2ef}.ending-text p{margin:0 0 24px}.epilogue{margin-top:38px;padding:27px 30px;border-left:2px solid var(--teal);background:#8bddd00a;font:18px/2 var(--serif);color:#d0dcde}.label{display:inline-flex;align-items:center;gap:9px;color:var(--rust);letter-spacing:.1em;font-size:12px}.label:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
-    .engine{padding:26px;border:1px solid var(--line);border-radius:16px}.engine h3{font:700 34px/1.3 var(--serif);color:var(--rust);margin:8px 0}.engine p{font:17px/1.9 var(--serif);white-space:pre-line}.note{color:var(--muted);font-size:13px;margin-top:20px}.footer{padding:26px clamp(24px,6vw,90px);border-top:1px solid var(--line);color:#78919a;font-size:12px;display:flex;justify-content:space-between;gap:20px}
-    .fade{animation:reveal .42s ease-out}@keyframes reveal{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-    @media(max-width:900px){.top{position:relative;align-items:flex-start;flex-direction:column;padding:18px}.hero{grid-template-columns:1fr;min-height:auto}.metrics{grid-template-columns:repeat(2,1fr)}.story{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);display:flex;gap:6px;overflow:auto;padding:14px}aside h2{display:none}.chapter{min-width:130px}.grid{grid-template-columns:1fr}.stage-head{align-items:start;flex-direction:column}.footer{flex-direction:column}}
-    @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important}}
+    :root{color-scheme:dark;--bg:#08161e;--panel:#0d242e;--panel2:#102c37;--line:#8bddd035;--ink:#f3efe4;--muted:#9fb5bb;--gold:#efc987;--teal:#83d9cd;--red:#eda27e;--serif:"STSong","Songti SC","Noto Serif CJK SC",serif}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 78% 5%,#17465088,transparent 30%),linear-gradient(160deg,#07131b,#0a1c25 55%,#07131b);color:var(--ink);font:14px/1.7 "Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+    .shell{width:min(1120px,calc(100% - 36px));margin:auto}.top{height:68px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);color:var(--muted)}.brand{display:flex;align-items:center;gap:11px;color:var(--gold);font:700 23px/1 var(--serif);letter-spacing:.12em}.brand svg{width:28px}.tag{font-size:12px;letter-spacing:.1em}
+    header{padding:64px 0 42px;display:grid;grid-template-columns:1fr auto;gap:30px;align-items:end}.eyebrow{color:var(--teal);font-size:12px;letter-spacing:.16em;text-transform:uppercase}h1{font:700 clamp(42px,6vw,76px)/1.16 var(--serif);margin:10px 0 8px;letter-spacing:.03em}.sub{color:#c9d7d9;font:20px/1.5 var(--serif)}.stats{display:flex;gap:22px}.stat b{display:block;color:var(--gold);font:700 30px/1 Georgia}.stat span{font-size:11px;color:var(--muted)}
+    h2{font:600 24px/1.4 var(--serif);margin:0 0 16px}.section{padding:28px 0}.inputs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.input{background:#0c222bd9;border:1px solid var(--line);border-radius:13px;padding:16px}.input b{display:block;color:var(--teal);font-size:12px;margin-bottom:6px}.input.side{border-color:#efc98755}.input.side b{color:var(--gold)}
+    .trace{position:relative;display:grid;gap:14px}.trace:before{content:"";position:absolute;left:22px;top:22px;bottom:22px;width:1px;background:linear-gradient(var(--teal),var(--gold),#83d9cd88)}.step{position:relative;margin-left:48px;background:#0b222bd9;border:1px solid var(--line);border-radius:14px;padding:18px 20px}.step:before{content:attr(data-no);position:absolute;left:-48px;top:15px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#102c37;border:1px solid var(--teal);color:var(--teal);font:700 12px Georgia}.step.rule:before{border-color:var(--gold);color:var(--gold)}.step-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.agent{color:var(--teal);font-size:12px;letter-spacing:.1em;font-weight:700}.agent.gold{color:var(--gold)}.status{font-size:11px;padding:3px 9px;border-radius:999px;background:#83d9cd15;color:var(--teal);border:1px solid #83d9cd38}.meta{color:var(--muted);font-size:12px;margin-bottom:10px}.output{font:13px/1.65 Consolas,"SFMono-Regular",monospace;background:#061118;border:1px solid #ffffff12;border-radius:9px;padding:13px;white-space:pre-wrap;color:#cce0df;overflow:auto}.private{font:15px/1.85 var(--serif);color:#e6ece9}.quote{font:16px/1.9 var(--serif);color:#d9e3e3;padding-left:14px;border-left:2px solid var(--teal)}
+    .result{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}.pill{padding:5px 10px;border-radius:999px;background:var(--gold);color:#14232a;font-size:12px;font-weight:700}.pill.soft{background:#83d9cd18;color:var(--teal);border:1px solid #83d9cd48}.why{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.why .card{padding:18px;border-radius:13px;background:#0b222b99;border:1px solid var(--line)}.why b{display:block;color:var(--gold);font:600 16px/1.4 var(--serif);margin-bottom:5px}.why span{color:var(--muted);font-size:12px}.foot{padding:25px 0 42px;color:#6f8a93;font-size:11px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:18px}
+    @media(max-width:760px){header{grid-template-columns:1fr;padding-top:42px}.inputs,.why{grid-template-columns:1fr}.stats{justify-content:flex-start}.top{height:60px}.foot{flex-direction:column}.step{margin-left:38px}.trace:before{left:15px}.step:before{left:-39px;width:28px;height:28px}}
   </style>
 </head>
 <body>
-  <header class="top">
-    <button class="brand" data-view="hero" aria-label="返回封面">
-      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 20c8-18 22 18 30 0M5 20c8 18 22-18 30 0M20 4v32" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-      织叙 <small>WeaveTale · 实战展示</small>
-    </button>
-    <nav id="topnav" aria-label="章节导航"></nav>
-  </header>
-  <main id="app"></main>
-  <footer class="footer">
-    <span>织叙 · 午夜档案室动态支线展示局</span>
-    <span>规则状态与文学化展示结局分开保存 · 无外部资源 · 可离线打开</span>
-  </footer>
-  <script>
-  const data={"title":"午夜档案室","subtitle":"一局带动态支线的三人实测","model":"deepseek-chat","date":"2026-12-19","metrics":{"acts":6,"players":3,"referee":13,"narration":5,"inputTokens":36898,"outputTokens":6536,"revisions":1,"sideQuestCompleted":1},"acts":[{"number":1,"time":"23:52","title":"停电之后","actions":[{"actor":"许棠","text":"我离开档案室去阅览室，查看复写纸存量柜里少的 C-97，核对缺的是哪一批。"},{"actor":"罗舟","text":"我把几张方格纸叠在借阅台登记页边缘，用铅笔侧光检查纸面压痕，轻轻擦出格线，想把上一页留下的痕迹描清楚。"},{"actor":"陆岑","text":"我去配电间看看备用记录机和闸刀，弄清楚停电前柜门有没有开过。"}],"publicText":"许棠的脚步声从档案室一路拖到阅览室，片刻后，那边传来柜门开合的闷响。借阅台前，罗舟俯下身，借着铅笔侧光在借阅台留底页的边缘缓缓描出几道浅痕，眉心微皱，随后直起身来。走廊另一头，陆岑快步走进配电间，门一拉开，先是一声钥匙插入锁孔的轻响，再是纸带转动时细细的嗡鸣。","events":[{"id":"quest-1","title":"借阅台压痕","status":"active","participants":["reporter"],"clues":[],"followUp":null}],"trace":{"stages":["adjudicate","critique","settle","narrate","director","quest_rules","quest_critique"],"revisions":0,"rejected":[],"requests":{"referee":3,"narration":1}}},{"number":2,"time":"00:02","title":"柜前","actions":[{"actor":"许棠","text":"加入支线 #quest-1"},{"actor":"罗舟","text":"我继续调查刚才发现的纸面痕迹：将方格纸覆盖登记页边缘，铅笔轻扫侧光，描出并誊写残留的格线和数字，保留原纸不动。，再把复验结果写在拓纸背面。"},{"actor":"陆岑","text":"我在配电间核对备用记录机、门禁和保险丝，记下柜门开启和停电的先后。"}],"publicText":"配电间的灯管嗡嗡作响，陆岑站在配电箱前，备用登记机的屏幕泛着淡绿的光。他把门禁日志和屏幕上的记录一条条并排，手指在保险丝盒边缘停了一下，又凑近照明闸刀，看得格外仔细。金属表面有一道不显眼的擦拭痕迹，闸刀开关的位置跟日志里的时间对不上。走廊那头传来交接大厅的脚步声，值班电话在墙上响了一声，又安静了。","events":[{"id":"quest-1","title":"借阅台压痕","status":"completed","participants":["reporter","archivist"],"clues":["压痕中可见几处深浅不一的格线与零星数字，较新的一层与旧痕交错，显示登记页曾被翻动或垫写过。"],"followUp":"对照借阅台登记记录，查这些数字对应的借阅日期与页次。"}],"trace":{"stages":["adjudicate","critique","settle","narrate","director","quest_rules"],"revisions":0,"rejected":[],"requests":{"referee":2,"narration":1}}},{"number":3,"time":"00:12","title":"两条时间线","actions":[{"actor":"许棠","text":"我带着手电下到库房，看门后的清单，再找 D-09 箱。"},{"actor":"罗舟","text":"我也前往地下二层恒温库房，先查看温湿度记录仪和门锁，再确认 D-09 箱附近是否有人来过。"},{"actor":"陆岑","text":"我也赶去库房，核对门锁、温湿度记录和 D-09 的登记时间。"}],"publicText":"许棠的手电光在库房货架间缓慢移动，她停在门后，撕下半张卷角的清单凑近看，随后步伐变慢，向 D 区方向走去，纸页在静里沙沙作响。\n\n罗舟在恒温库房门口俯身看温湿度记录仪的纸带，又蹲下检查门锁和 D-09 箱位，手指在箱底积尘上抹了一下，抬头往走廊尽头望了一眼。\n\n陆岑在库房门边搁下手电，先看门框蹭痕，再抽出温湿度记录仪纸带对着光看，最后蹲在 D-09 箱位旁翻看登记卡，指尖在时间栏上停住。","events":[{"id":"quest-1","title":"借阅台压痕","status":"completed","participants":["reporter","archivist"],"clues":["压痕中可见几处深浅不一的格线与零星数字，较新的一层与旧痕交错，显示登记页曾被翻动或垫写过。"],"followUp":"对照借阅台登记记录，查这些数字对应的借阅日期与页次。"}],"trace":{"stages":["adjudicate","critique","settle","narrate"],"revisions":0,"rejected":[],"requests":{"referee":1,"narration":1}}},{"number":4,"time":"00:22","title":"旧报里的名字","actions":[{"actor":"许棠","text":"我打开 D-09 箱，把里面的签到册拿出来，先看封面和装订，再由我保管。"},{"actor":"罗舟","text":"我对照待销毁清单和温湿度记录，核对 D-09 是什么时候进库的。"},{"actor":"陆岑","text":"我把门锁、温湿度和 D-09 的时间记下来，准备到大厅和同伴核对。"}],"publicText":"恒温库房里，许棠蹲在 D-09 待销毁箱旁掀开箱盖，取出一本深蓝色硬壳册子，凑到灯下翻看封面和装订线，随后将它拢在身前。罗舟把待销毁清单和温湿度记录仪吐出的纸带并排摊在箱盖上，手指沿着时间刻度来回比对，在 D-09 那一行停住，拿笔做了标记。陆岑在门边与箱位之间来回蹲起，把门锁、记录仪纸带和登记卡上的时间逐条抄进随身本子，合上后朝走廊走去。箱盖边缘还留着半截封条。除湿机在角落里低低地响着。","events":[{"id":"quest-1","title":"借阅台压痕","status":"completed","participants":["reporter","archivist"],"clues":["压痕中可见几处深浅不一的格线与零星数字，较新的一层与旧痕交错，显示登记页曾被翻动或垫写过。"],"followUp":"对照借阅台登记记录，查这些数字对应的借阅日期与页次。"}],"trace":{"stages":["adjudicate","critique","settle","narrate"],"revisions":0,"rejected":[],"requests":{"referee":1,"narration":1}}},{"number":5,"time":"00:29","title":"窗口前","actions":[{"actor":"许棠","text":"我把原件带到大厅，请陈立言说明 1996 年真正没来值班的是谁、1998 年又是谁经手补签。"},{"actor":"罗舟","text":"我在大厅和许棠一起对照原件、补签页和旧报，请陈立言把当年空岗与补签的经过说清。"},{"actor":"陆岑","text":"我把备用记录和库房时间带到大厅，和陈立言的说法及原件逐项核对。"}],"publicText":"许棠从恒温库房抱来深蓝色硬壳册子，将原件搁在交接封套台的接收窗口前。陈立言翻过两页便合上，把茶杯往旁边一推，说台灯该挪近些再看，没接她的话头。罗舟随后把旧报剪样摊在台面上，指着事故报道里的名字问出处。陈立言先反问来源，端着茶摇头说年头太久记不准，却也没否认。陆岑把记录本往前推了推，逐条念起手写时刻。陈立言的手在半空停了一下，把杯子放回桌上，只说库房门有时没关严，记录容易误触发。陆岑没吭声，又把本子往他面前送了送。","events":[{"id":"quest-1","title":"借阅台压痕","status":"completed","participants":["reporter","archivist"],"clues":["压痕中可见几处深浅不一的格线与零星数字，较新的一层与旧痕交错，显示登记页曾被翻动或垫写过。"],"followUp":"对照借阅台登记记录，查这些数字对应的借阅日期与页次。"},{"id":"quest-5","title":"核对笔记的支线","status":"active","participants":["technician"],"clues":[],"followUp":null}],"trace":{"stages":["adjudicate","critique","settle","narrate","director","quest_rules","quest_critique"],"revisions":0,"rejected":[],"requests":{"referee":3,"narration":1}}},{"number":6,"time":"00:32","title":"天亮之前","actions":[{"actor":"许棠","text":"我在大厅把原件交给接收窗口前，确认脱敏公开；只写已经核实的事，不写周小满的姓名、电话和住址。"},{"actor":"罗舟","text":"我在大厅再次核对补签页和旧报后，确认脱敏公开，不写周小满的姓名、电话和住址。"},{"actor":"陆岑","text":"我把备用记录和库房时间也带到大厅，和陈立言的说法及原件逐项核对；我确认脱敏公开，隐去周小满的姓名、电话和住址。"}],"publicText":"罗舟把旧报剪样与一页复印件并排压在台面上，用红笔逐行划去几处，随后合上笔记本。他把剪样递给窗口值班员，低声说了句什么，退回长椅边继续翻看手里的材料。\n\n陆岑把一卷纸带和原件摊在窗口台面上，手指在几处时间刻度之间来回移动，又在本子上写了行字。陈立言低头吹了吹茶，没有接他的话。陆岑把文件推回原处，退到一旁继续核对记录。","events":[{"id":"quest-1","title":"借阅台压痕","status":"completed","participants":["reporter","archivist"],"clues":["压痕中可见几处深浅不一的格线与零星数字，较新的一层与旧痕交错，显示登记页曾被翻动或垫写过。"],"followUp":"对照借阅台登记记录，查这些数字对应的借阅日期与页次。"},{"id":"quest-5","title":"核对笔记的支线","status":"expired","participants":["technician"],"clues":[],"followUp":null}],"trace":{"stages":["adjudicate","critique","adjudicate","critique","settle"],"revisions":1,"rejected":[["privacy_leak","privacy_leak","privacy_leak"]],"requests":{"referee":3,"narration":0}}}],"sidequests":[{"id":"quest-1","title":"借阅台压痕","status":"completed","participants":["reporter","archivist"],"clues":["压痕中可见几处深浅不一的格线与零星数字，较新的一层与旧痕交错，显示登记页曾被翻动或垫写过。"],"followUp":"对照借阅台登记记录，查这些数字对应的借阅日期与页次。","turn":1,"expiresAt":3},{"id":"quest-5","title":"核对笔记的支线","status":"expired","participants":["technician"],"clues":[],"followUp":null,"turn":5,"expiresAt":7}],"review":{"turn":6,"rejected":[["privacy_leak","privacy_leak","privacy_leak"]],"stages":["adjudicate","critique","adjudicate","critique","settle"]},"engineOutcome":{"id":"undetermined","title":"未决","text":"接收员把未完成的单子夹在台灯下。临时接收窗口关闭了。\n\n巡查铃响了两遍。你们走出大门，谁都没有回头看那口柜子。明早九点，封存令生效。\n\n三十年后，也许有人会查到那晚停下的手续。也许不会。\n\n这一局留下的缺口：当年的责任还缺独立佐证，换册时间线未能交叉核实，窗口没有收到原件，还没有两人提出一致的处理意见。"},"presentationEnding":{"title":"封存令生效前夜","ending":"陈立言合上册子时，茶杯在桌沿留下一道水痕。他始终没有说出那个空岗的名字，只反复讲排班表不止一份。罗舟划去的姓名留在剪样边缘，红笔迹还没干透；陆岑的纸带在窗口台面上卷起一角，23:42与23:47之间那道时间差，谁也没有再解释。接收员把未完成的单子夹在台灯下，窗口关闭了。\n\n巡查铃响过两遍。三个人先后走出大门，没有人回头看那口柜子。许棠怀里那本深蓝册子已经不在，空出来的手臂贴着身侧，像还在等什么分量。罗舟记住的是陈立言翻页时手指停住的位置；陆岑记住的是自己本子上那行尚未核销的校准值。明早九点封存令生效，今夜留下的只是这几页对不齐的时间。","epilogue":"三十年后，档案馆翻修地下库房，工人在货架夹缝里找到半截封条胶和一张卷角的巡检卡，签字栏仍然是空的。有人照着登记卡上的箱号调阅旧档，只翻到一页手写补录，墨色比印刷栏深。那本深蓝册子没有出现在清单里，借阅记录和温湿度纸带也早过了保存年限。\n\n同一年春天，青石桥引桥附近竖起一块小碑，铭文只刻了工程名称和竣工年份，没有列名字。某个清晨，一个陌生人站在碑前许久，从包里取出一张旧报剪样又折回去。她没有给任何人看。桥上车流很密，风把碑座上的落叶吹开一小块，露出一点没打磨平的石面。","usage":{"inputTokens":4100,"outputTokens":388}}};
-  const esc=(s)=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-  const nav=[
-    ['hero','封面'],...data.acts.map((a)=>['act-'+a.number,'第'+a.number+'幕']),
-    ['quests','动态支线'],['review','审校修订'],['ending','展示版结局'],['engine','原始结果']
-  ];
-  const app=document.querySelector('#app');
-  const topnav=document.querySelector('#topnav');
-  let current='hero';
-  topnav.innerHTML=nav.map(([id,label])=>'<button class="nav-btn" data-view="'+id+'">'+label+'</button>').join('');
-  function select(id){
-    current=id;
-    document.querySelectorAll('[data-view]').forEach((el)=>el.classList.toggle('on',el.dataset.view===id));
-    if(id==='hero') renderHero(); else if(id.startsWith('act-')) renderAct(Number(id.slice(4))); else if(id==='quests') renderQuests(); else if(id==='review') renderReview(); else if(id==='ending') renderEnding(); else renderEngine();
-    window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  <div class="shell">
+    <div class="top">
+      <div class="brand"><svg viewBox="0 0 40 40"><path d="M5 20c8-18 22 18 30 0M5 20c8 18 22-18 30 0M20 4v32" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>织叙</div>
+      <span class="tag">ONE SCENE · INTERNAL AGENTS</span>
+    </div>
+    <header>
+      <div><div class="eyebrow">第 2 幕 · 内部工作流</div><h1>借阅台压痕</h1><div class="sub">一次行动，六个内部步骤</div></div>
+      <div class="stats"><div class="stat"><b>3</b><span>玩家行动</span></div><div class="stat"><b>4</b><span>专业角色</span></div><div class="stat"><b>1</b><span>支线完成</span></div></div>
+    </header>
+    <section class="section"><h2>玩家输入</h2><div class="inputs">
+      <div class="input side"><b>许棠</b>加入支线 #quest-1</div><div class="input "><b>罗舟</b>我继续调查刚才发现的纸面痕迹：将方格纸覆盖登记页边缘，铅笔轻扫侧光，描出并誊写残留的格线和数字，保留原纸不动。，再把复验结果写在拓纸背面。</div><div class="input "><b>陆岑</b>我在配电间核对备用记录机、门禁和保险丝，记下柜门开启和停电的先后。</div>
+    </div></section>
+    <section class="section"><h2>内部发生了什么</h2><div class="trace">
+      <article class="step" data-no="01">
+        <div class="step-head"><span class="agent">总控 / SUPERVISOR</span><span class="status">拆分与路由</span></div>
+        <div class="output">{
+  &quot;route&quot;: &quot;model&quot;,
+  &quot;mainActors&quot;: [
+    &quot;陆岑&quot;
+  ],
+  &quot;sideQuestActors&quot;: [
+    &quot;许棠&quot;,
+    &quot;罗舟&quot;
+  ],
+  &quot;note&quot;: &quot;将主行动交给裁判，将支线加入和续查交给导演路径&quot;
+}</div>
+      </article>
+      <article class="step" data-no="02">
+        <div class="step-head"><span class="agent">裁判 / ADJUDICATOR</span><span class="status">accept</span></div>
+        <div class="meta">只处理主行动：陆岑</div>
+        <div class="private">你逐一检查了备用记录机、门禁主机和保险丝盒。记录机屏幕仍亮着，确认它没有随照明一起断电。门禁日志显示23:42柜门开启，23:47才断电。保险丝盒里没有熔断痕迹，照明闸刀上却沾着一点蓝紫色纤维。这些都可以用来比对。下一步可以检查摄像头是否被遮住。</div>
+      </article>
+      <article class="step" data-no="03">
+        <div class="step-head"><span class="agent">审查 / CRITIC</span><span class="status">通过</span></div>
+        <div class="output">{
+  &quot;violations&quot;: [],
+  &quot;verdict&quot;: &quot;通过&quot;
+}</div>
+      </article>
+      <article class="step" data-no="04">
+        <div class="step-head"><span class="agent gold">导演 / PROGRESS AGENT</span><span class="status">complete</span></div>
+        <div class="meta">只有这名 Agent 判断这次续查是否满足支线完成条件。</div>
+        <div class="output">{
+  &quot;task&quot;: &quot;side_quest_progress&quot;,
+  &quot;status&quot;: &quot;complete&quot;,
+  &quot;questId&quot;: &quot;quest-1&quot;
+}</div>
+      </article>
+      <article class="step rule" data-no="05">
+        <div class="step-head"><span class="agent gold">规则 / WORLD RULES</span><span class="status">写入成功</span></div>
+        <div class="output">[
+  {
+    &quot;op&quot;: &quot;finish_quest&quot;,
+    &quot;id&quot;: &quot;quest-1&quot;,
+    &quot;role&quot;: &quot;reporter&quot;
   }
-  document.addEventListener('click',(e)=>{const b=e.target.closest('[data-view]');if(b)select(b.dataset.view)});
-  window.addEventListener('keydown',(e)=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){const i=nav.findIndex(x=>x[0]===current);select(nav[(i+(e.key==='ArrowRight'?1:nav.length-1))%nav.length][0])}});
-  function renderHero(){
-    const m=data.metrics;
-    app.innerHTML='<section class="hero fade"><div><div class="eyebrow">MIDNIGHT ARCHIVE · DEEPSEEK LIVE RUN</div><h1>午夜档案室</h1><div class="sub">一局带动态支线的三人实测</div><p>三名角色从封条、纸痕与配电记录出发，在午夜窗口关闭前追查被换下的原件。DeepSeek 负责裁决、审校与旁白；规则引擎保留真实结果，文学化结局独立生成。</p><div class="hero-actions"><button class="primary" data-view="act-1">开始逐幕阅读</button><button class="ghost" data-view="quests">直接看动态支线</button></div></div><div class="metrics"><div class="metric"><b>'+m.acts+'</b><span>完整幕次</span></div><div class="metric"><b>'+m.players+'</b><span>协作角色</span></div><div class="metric"><b>'+m.referee+'</b><span>裁决 / 审校 / 导演请求</span></div><div class="metric"><b>'+m.narration+'</b><span>旁白请求</span></div><div class="metric"><b>'+m.sideQuestCompleted+'</b><span>完成的多支线</span></div><div class="metric"><b>'+m.revisions+'</b><span>主裁决审校修订</span></div><div class="metric wide"><b>'+m.inputTokens.toLocaleString()+' / '+m.outputTokens.toLocaleString()+'</b><span>输入 / 输出 Token</span></div></div></section>';
-  }
-  function renderAct(n){
-    const a=data.acts.find(x=>x.number===n), qs=a.events||[];
-    app.innerHTML='<div class="story fade"><aside><h2>六幕叙事</h2>'+nav.slice(1,7).map(([id,label])=>{const x=data.acts.find(z=>'act-'+z.number===id);return '<button class="chapter '+(id===current?'active':'')+'" data-view="'+id+'"><small>'+x.time+'</small>'+label+' · '+esc(x.title)+'</button>'}).join('')+'<h2 style="margin-top:24px">机制观察</h2><button class="chapter '+(current==='quests'?'active':'')+'" data-view="quests"><small>DYNAMIC</small>动态支线</button><button class="chapter '+(current==='review'?'active':'')+'" data-view="review"><small>CRITIC</small>审校修订</button><button class="chapter '+(current==='ending'?'active':'')+'" data-view="ending"><small>ENDING</small>展示版结局</button></aside><article class="stage"><div class="stage-head"><div><div class="kicker">第 '+a.number+' 幕</div><h2>'+esc(a.title)+'</h2></div><div class="time">'+a.time+'</div></div><div class="grid"><div><div class="card"><h3>本轮行动</h3><div class="actions">'+a.actions.map(x=>'<div class="action"><b>'+esc(x.actor)+'</b>'+esc(x.text)+'</div>').join('')+'</div><div class="chips">'+a.trace.stages.map(s=>'<span class="chip">'+esc(s)+'</span>').join('')+(a.trace.revisions?'<span class="chip warn">修订 '+a.trace.revisions+' 次</span>':'')+'</div></div><div class="card" style="margin-top:20px"><h3>公开场景</h3><div class="narrative">'+a.publicText.split(/\n\s*\n/).map(p=>'<p>'+esc(p)+'</p>').join('')+'</div></div></div><div>'+qs.map(q=>'<div class="quest"><h3>'+esc(q.title)+'</h3><p>调查者：'+esc(q.participants.join('、'))+'</p><p>状态：<b>'+esc(q.status)+'</b></p>'+(q.clues||[]).map(c=>'<p class="clue">辅助线索 · '+esc(c)+'</p>').join('')+(q.followUp?'<p class="follow">后续方向 · '+esc(q.followUp)+'</p>':'')+'</div>').join('')+'<div class="card"><h3>规则轨迹</h3><p>裁决阶段 '+a.trace.requests.referee+' 次</p><p>旁白阶段 '+a.trace.requests.narration+' 次</p><p>主审校修订 '+a.trace.revisions+' 次</p></div></div></div></article></div>';
-  }
-  function renderQuests(){
-    app.innerHTML='<section class="stage fade" style="margin:auto"><div class="stage-head"><div><div class="kicker">CONSTRAINED DYNAMIC NARRATIVE</div><h2>动态支线</h2></div></div>'+data.sidequests.map(q=>'<div class="quest"><h3>'+esc(q.title)+'</h3><p>第 '+q.turn+' 幕提出 · 参与者：'+esc(q.participants.join('、'))+' · 状态：<b>'+esc(q.status)+'</b></p>'+(q.clues||[]).map(c=>'<p class="clue">辅助线索 · '+esc(c)+'</p>').join('')+(q.followUp?'<p class="follow">后续方向 · '+esc(q.followUp)+'</p>':'<p>这条线索在终局窗口关闭时结束，没有强制完成。</p>')+'</div>').join('')+'<div class="card"><h3>设计要点</h3><p>支线由剧情导演根据未被主剧本覆盖的自然行动提出；Schema、世界规则和 Critic 先审查，再由参与者在后续回合推进。它只产生辅助线索和后续方向，不改写核心证据与固定真相。</p></div></section>';
-  }
-  function renderReview(){
-    const r=data.review;
-    app.innerHTML='<section class="stage fade" style="margin:auto"><div class="stage-head"><div><div class="kicker">GENERATE · CRITIQUE · REVISE</div><h2>审校修订</h2></div></div><div class="review"><span class="label">第 '+r.turn+' 幕发生真实驳回</span><p>Critic 在首轮裁决中指出 '+r.rejected.flat().length+' 处隐私边界问题。诊断没有暴露到公开叙事，而是回传给裁决者重新生成；第二次审查通过后才进入结算。</p><div class="flow">'+r.stages.map((s,i)=>'<span'+(i===1?' class="reject"':'')+'>'+esc(s)+'</span>').join('')+'</div></div><div class="card" style="margin-top:20px"><h3>结构化诊断</h3><p>'+r.rejected.flat().map(esc).join(' · ')+'</p></div></section>';
-  }
-  function renderEnding(){
-    const e=data.presentationEnding;
-    app.innerHTML='<article class="stage ending fade"><span class="label">LLM 展示版结局 · 引擎原始结果另存</span><h2 class="ending-title">'+esc(e.title)+'</h2><div class="ending-text">'+e.ending.split(/\n\s*\n/).map(p=>'<p>'+esc(p)+'</p>').join('')+'</div><div class="epilogue">'+e.epilogue.split(/\n\s*\n/).map(p=>'<p>'+esc(p)+'</p>').join('')+'</div><p class="note">由 DeepSeek 根据六幕真实行动、公开场景、动态线索和规则结果生成。它不新增规则证据，也不回写 SQLite 对局状态。</p></article>';
-  }
-  function renderEngine(){
-    const o=data.engineOutcome,e=data.presentationEnding;
-    app.innerHTML='<section class="stage fade" style="margin:auto"><div class="stage-head"><div><div class="kicker">SOURCE OF TRUTH</div><h2>原始规则结果</h2></div></div><div class="engine"><span class="label">未经过展示层改写</span><h3>'+esc(o.title)+'</h3><p>'+esc(o.text)+'</p></div><div class="card" style="margin-top:20px"><h3>展示版生成记录</h3><p>标题：'+esc(e.title)+'</p><p>额外调用输入 '+e.usage.inputTokens.toLocaleString()+' Token，输出 '+e.usage.outputTokens.toLocaleString()+' Token。</p><p class="note">展示层结局只用于阅读与课程展示；数据库、复盘和规则轨迹仍保留原始“未决”结果，可独立复核。</p></div></section>';
-  }
-  renderHero();
-  </script>
+]</div>
+        <div class="result">
+          <span class="pill">调查完成</span>
+          <span class="pill soft">罗舟</span><span class="pill soft">许棠</span>
+        </div>
+        <p class="quote">压痕中可见几处深浅不一的格线与零星数字，较新的一层与旧痕交错，显示登记页曾被翻动或垫写过。</p>
+        <p class="meta">后续方向：对照借阅台登记记录，查这些数字对应的借阅日期与页次。</p>
+      </article>
+      <article class="step" data-no="06">
+        <div class="step-head"><span class="agent">旁白 / NARRATOR</span><span class="status">只读公开结果</span></div>
+        <div class="quote">配电间的灯管嗡嗡作响，陆岑站在配电箱前，备用登记机的屏幕泛着淡绿的光。他把门禁日志和屏幕上的记录一条条并排，手指在保险丝盒边缘停了一下，又凑近照明闸刀，看得格外仔细。金属表面有一道不显眼的擦拭痕迹，闸刀开关的位置跟日志里的时间对不上。走廊那头传来交接大厅的脚步声，值班电话在墙上响了一声，又安静了。</div>
+      </article>
+    </div></section>
+    <section class="section"><h2>为什么需要这些 Agent</h2><div class="why">
+      <div class="card"><b>一个负责理解，一个负责追问</b><span>裁判理解陆岑想做什么；进度 Agent 单独判断罗舟是否真的完成了未预设调查。</span></div>
+      <div class="card"><b>模型不能直接改世界</b><span>模型只提交结构化候选，规则检查后才能完成支线、写入辅助线索和后续方向。</span></div>
+      <div class="card"><b>私密回执与公开叙事分离</b><span>陆岑得到具体技术发现；旁白只拿已经公开的结果，不会泄露私人线索。</span></div>
+    </div></section>
+    <div class="foot"><span>午夜档案室 · DeepSeek 实战局第二幕</span><span>内部输出已截取关键字段；原始状态与完整流程保留在项目报告中</span></div>
+  </div>
 </body>
 </html>
