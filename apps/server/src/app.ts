@@ -19,7 +19,7 @@ import type { Agent, CritiqueReport } from './story/index.js';
 import { scriptCatalog } from './story/catalog.js';
 
 const maxConcurrentResolutions = 2;
-const clientVersion = '1.3.0';
+const clientVersion = '1.5.0';
 
 interface ServerOptions {
   modelOptions?: import('./story/model.js').ModelResolverOptions;

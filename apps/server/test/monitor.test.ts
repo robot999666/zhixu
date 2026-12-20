@@ -62,7 +62,7 @@ test('房主看板实时读取结算阶段，且不暴露玩家行动原文', as
       url: '/api/v1' + path,
       payload,
       headers: {
-        'X-Zhixu-Client-Version': '1.3.0',
+        'X-Zhixu-Client-Version': '1.5.0',
         ...(tokens[user] ? { authorization: 'Bearer ' + tokens[user] } : {}),
       },
     });

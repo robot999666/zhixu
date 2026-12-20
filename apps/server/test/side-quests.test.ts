@@ -90,7 +90,7 @@ test('从自由行动生成不同支线，审查后多人参与、完成并开�
   async function request(user: number, path: string, payload?: object, status = 200) {
     const response = await app.inject({
       url: '/api/v1' + path, method: payload ? 'POST' : 'GET', payload,
-      headers: { 'X-Zhixu-Client-Version': '1.3.0', ...(tokens[user] ? { authorization: 'Bearer ' + tokens[user] } : {}) },
+      headers: { 'X-Zhixu-Client-Version': '1.5.0', ...(tokens[user] ? { authorization: 'Bearer ' + tokens[user] } : {}) },
     });
     assert.equal(response.statusCode, status, response.body);
     return response.json();
